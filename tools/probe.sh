@@ -13,6 +13,7 @@ sleep 6
 adb exec-out screencap -p > tela.png
 echo "### crash" >> $out; adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime" | head -20 >> $out
 run pm list packages -3
+run pm grant $P android.permission.POST_NOTIFICATIONS
 run am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p $T
 sleep 3
 run input keyevent KEYCODE_HOME

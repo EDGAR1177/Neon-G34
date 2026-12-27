@@ -70,7 +70,7 @@ public class ProbeMain {
         System.out.println("REGISTRO restante " + engine.active().size());
         System.out.println(Arrays.equals(original, end) ? "RESTAURACAO OK" : "RESTAURACAO DIFERENTE");
         device.startFrames();
-        Thread.sleep(8000);
+        Thread.sleep(60000);
         System.out.println("QUADROS " + Arrays.toString(FrameStats.parse(device.frames(game))));
         device.stopFrames();
         System.exit(0);

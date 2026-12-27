@@ -212,6 +212,14 @@ public class Engine {
                 return log(c.type, c.pkg, Outcome.APPLIED, current + " -> " + after + " (pedido " + c.value
                         + ", o Android limitou; original " + original + ")");
             }
+            // Faixa que o Android se recusa a mudar nao e falha: nada foi alterado.
+            if (c.type.equals(BUCKET) && after.equals(current)) {
+                if (previous != null) map.put(key, previous);
+                else map.remove(key);
+                save(map);
+                return log(c.type, c.pkg, previous != null ? Outcome.ALREADY : Outcome.SKIPPED,
+                        "o Android manteve a faixa " + after);
+            }
             failure = "o sistema manteve " + after;
         } catch (Exception ex) {
             failure = message(ex);

@@ -205,6 +205,15 @@ public class EngineTest {
     }
 
     @Test
+    public void bucketTheSystemWillNotMoveIsNotAFailure() {
+        device.ignoreWrites = true;
+        for (Engine.Result r : engine.apply(Arrays.asList(new Engine.Change(Engine.BUCKET, APP, "40")))) {
+            assertEquals(Engine.Outcome.SKIPPED, r.outcome);
+        }
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
     public void parsesRealAppOpsLines() {
         assertEquals("ignore", Rules.parseOp("WAKE_LOCK: ignore; time=+6s952ms ago; duration=+466ms", "WAKE_LOCK"));
         assertEquals("allow", Rules.parseOp("No operations.\nDefault mode: allow", "RUN_IN_BACKGROUND"));
