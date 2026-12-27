@@ -81,10 +81,38 @@ final class Report {
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
         line(s, "Modo de jogo do Android", evidence(state, Engine.GAME_MODE));
         line(s, "Restauração", evidence(state, "restore"));
-        line(s, "Aplicação automática ao abrir o jogo", NONE);
-        line(s, "Efeito em FPS e travamentos", UNTESTED + " (o app não mede FPS)");
+        line(s, "Faixa de espera (Economia)", evidence(state, Engine.BUCKET));
+        String kill = state.prefs.getString("last_kill", null);
+        line(s, "Encerrar processos em cache (Extreme)", kill == null ? UNTESTED
+                : PART + " (efeito não verificável; " + kill + ")");
+        boolean ran = false;
+        for (String item : state.historyLines()) if (item.contains("automatico:")) ran = true;
+        line(s, "Aplicação automática ao abrir o jogo", ran ? OK : UNTESTED
+                + (GameWatcher.allowed(context) ? "" : " (sem acesso de uso)"));
+        line(s, "Automático ligado", yes(state.prefs.getBoolean("auto", false)));
+        line(s, "Game Mode autorizado", yes(state.prefs.getBoolean("use_game_mode", false)));
+        line(s, "Proteção térmica", state.historyLines().toString().contains("protecao termica")
+                ? OK + " (ver histórico)" : UNTESTED + " (sem aquecimento severo desde a instalação)");
+        List<Session> sessions = state.sessions();
+        boolean measured = false;
+        for (Session session : sessions) measured |= session.measured();
+        line(s, "Medição de FPS e travamentos", measured ? OK : sessions.isEmpty() ? UNTESTED
+                : FAIL + ": " + sessions.get(sessions.size() - 1).frameNote);
+        line(s, "Registro por partida", sessions.isEmpty() ? UNTESTED
+                + (GameWatcher.allowed(context) ? "" : " (sem acesso de uso)") : OK);
         line(s, "Efeito na bateria e na temperatura", UNTESTED + " (compare em uso real)");
         line(s, "Resolução, DPI, escala e taxa de atualização", "não são alterados por decisão do projeto");
+
+        section(s, "ÚLTIMA PARTIDA");
+        if (state.prefs.contains("session_open")) {
+            s.append("Há uma partida ainda aberta: espere 30 s fora do jogo e gere de novo.\n");
+        }
+        s.append(sessions.isEmpty() ? "nenhuma partida registrada\n"
+                : sessions.get(sessions.size() - 1).report());
+        section(s, "AVALIAÇÃO (com x sem otimização)");
+        s.append(Session.compare(sessions));
+        section(s, "PARTIDAS REGISTRADAS");
+        for (Session session : sessions) s.append(summary(session)).append('\n');
 
         section(s, "AJUSTES ATIVOS");
         if (active.isEmpty()) s.append("nenhum\n");
@@ -95,6 +123,7 @@ final class Report {
             } catch (Exception ex) {
                 now = "ilegível";
             }
+            s.append(now.equals(e.applied) ? "APLICADO E VERIFICADO " : "NÃO CONFERE ");
             s.append(e.type).append(' ').append(e.pkg).append(": original ").append(e.original)
                     .append(", aplicado ").append(e.applied).append(", atual ").append(now)
                     .append(", ").append(e.state).append(", ").append(AppState.time(e.time)).append('\n');
@@ -125,6 +154,12 @@ final class Report {
         section(s, "RESPOSTAS DO SISTEMA (para análise)");
         s.append(raw.isEmpty() ? "indisponíveis: " + shellError + "\n" : raw);
         return s.toString();
+    }
+
+    static String summary(Session s) {
+        return AppState.time(s.start) + " | " + s.seconds() / 60 + " min | " + s.label() + " | "
+                + (s.measured() ? String.format(Locale.ROOT, "%.1f FPS, %.1f%% lentos", s.fps(), s.slowPercent())
+                : "FPS não medido") + " | máx. " + Session.degrees(s.tempMax);
     }
 
     private static String evidence(AppState state, String type) {

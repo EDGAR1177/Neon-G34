@@ -59,10 +59,55 @@ public class AppState implements Engine.Store {
 
     @Override
     public void history(String line) {
-        List<String> lines = new ArrayList<>(historyLines());
-        lines.add(time(System.currentTimeMillis()) + " " + line.replace('\n', ' '));
-        while (lines.size() > HISTORY_LIMIT) lines.remove(0);
-        prefs.edit().putString("history", String.join("\n", lines)).commit();
+        synchronized (AppState.class) {
+            String entry = time(System.currentTimeMillis()) + " " + line.replace('\n', ' ');
+            append("history", entry, HISTORY_LIMIT);
+            if (prefs.contains("session_open")) append("session_events", entry, 40);
+        }
+    }
+
+    private void append(String key, String entry, int limit) {
+        String all = prefs.getString(key, "");
+        List<String> lines = new ArrayList<>();
+        if (!all.isEmpty()) lines.addAll(Arrays.asList(all.split("\n")));
+        lines.add(entry);
+        while (lines.size() > limit) lines.remove(0);
+        prefs.edit().putString(key, String.join("\n", lines)).commit();
+    }
+
+    /** Ultimas partidas, da mais antiga para a mais nova. */
+    List<Session> sessions() {
+        List<Session> list = new ArrayList<>();
+        for (String block : prefs.getString("sessions", "").split("\n---\n")) {
+            Session s = Session.decode(block);
+            if (s != null) list.add(s);
+        }
+        return list;
+    }
+
+    private void saveSessions(List<Session> list) {
+        while (list.size() > 20) list.remove(0);
+        List<String> blocks = new ArrayList<>();
+        for (Session s : list) blocks.add(s.encode());
+        prefs.edit().putString("sessions", String.join("\n---\n", blocks)).commit();
+    }
+
+    void addSession(Session session) {
+        synchronized (AppState.class) {
+            List<Session> list = sessions();
+            list.add(session);
+            saveSessions(list);
+        }
+    }
+
+    void replaceSession(Session session) {
+        synchronized (AppState.class) {
+            List<Session> list = sessions();
+            for (int i = 0; i < list.size(); i++) {
+                if (list.get(i).start == session.start) list.set(i, session);
+            }
+            saveSessions(list);
+        }
     }
 
     List<String> historyLines() {

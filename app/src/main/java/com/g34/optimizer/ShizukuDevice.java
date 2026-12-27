@@ -61,7 +61,13 @@ public class ShizukuDevice implements Engine.Device {
         }
     }
 
-    synchronized IDiagnostics service() throws Exception {
+    IDiagnostics service() throws Exception {
+        synchronized (ShizukuDevice.class) {
+            return bind();
+        }
+    }
+
+    private IDiagnostics bind() throws Exception {
         if (!authorized()) throw fail("Shizuku desconectado ou sem autorizacao");
         IDiagnostics current = service;
         if (current != null && current.asBinder().pingBinder()) return current;
@@ -70,7 +76,7 @@ public class ShizukuDevice implements Engine.Device {
                 new ComponentName(context.getPackageName(), DiagnosticsUserService.class.getName()))
                 .daemon(false)
                 .processNameSuffix("diag")
-                .version(3), CONNECTION);
+                .version(5), CONNECTION);
         if (!latch.await(10, TimeUnit.SECONDS) || service == null) throw fail("Shizuku nao respondeu");
         return service;
     }
@@ -86,21 +92,52 @@ public class ShizukuDevice implements Engine.Device {
 
     @Override
     public String read(String type, String pkg) throws Exception {
-        boolean background = type.equals(Engine.BACKGROUND);
-        String output = text(background ? service().getBackground(pkg) : service().listModes(pkg));
-        String value = background ? Rules.parseBackground(output) : Rules.parseCurrentMode(output);
+        String output;
+        String value;
+        if (type.equals(Engine.BACKGROUND)) {
+            output = text(service().getBackground(pkg));
+            value = Rules.parseBackground(output);
+        } else if (type.equals(Engine.BUCKET)) {
+            output = text(service().getBucket(pkg));
+            value = Rules.parseBucket(output);
+        } else {
+            output = text(service().listModes(pkg));
+            value = Rules.parseCurrentMode(output);
+        }
         if (value == null) throw fail("resposta nao reconhecida: " + shortText(output));
         return value;
     }
 
     @Override
     public void write(String type, String pkg, String value) throws Exception {
-        text(type.equals(Engine.BACKGROUND)
-                ? service().setBackground(pkg, value) : service().setGameMode(pkg, value));
+        if (type.equals(Engine.BACKGROUND)) text(service().setBackground(pkg, value));
+        else if (type.equals(Engine.BUCKET)) text(service().setBucket(pkg, value));
+        else text(service().setGameMode(pkg, value));
+    }
+
+    void killCached(String pkg) throws Exception {
+        text(service().killCached(pkg));
+    }
+
+    void startFrames() throws Exception {
+        text(service().startFrames());
+    }
+
+    String frames(String pkg) throws Exception {
+        return text(service().readFrames(pkg));
+    }
+
+    void stopFrames() throws Exception {
+        text(service().stopFrames());
     }
 
     @Override
     public String unsupported(String type, String pkg, String value) throws Exception {
+        if (type.equals(Engine.BUCKET)) {
+            // So mexe em faixas que da para restaurar e nunca afrouxa uma mais restrita.
+            String now = read(type, pkg);
+            return now.matches("10|20|30|40") ? null : "faixa " + now + " mantida";
+        }
         if (!type.equals(Engine.GAME_MODE)) return null;
         // Protecao da tela: nao trocar o modo se houver reducao de resolucao configurada.
         String overlay = text(service().getOverlay(pkg));

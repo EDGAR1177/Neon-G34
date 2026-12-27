@@ -17,8 +17,6 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.provider.Settings;
-import android.provider.Telephony;
-import android.telecom.TelecomManager;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.FrameLayout;
@@ -48,7 +46,7 @@ public class MainActivity extends Activity {
     private AppState state;
     private Engine engine;
     private TextView shizukuState, activeState, serviceState, readingState, message;
-    private Button gameButton, appsButton, serviceButton;
+    private Button gameButton, appsButton, serviceButton, autoButton, modeButton;
     private final Button[] profileButtons = new Button[4];
     private boolean busy;
 
@@ -71,6 +69,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         state = new AppState(this);
+        if (state.game().isEmpty() && getPackageManager().getLaunchIntentForPackage("com.roblox.client") != null) {
+            state.prefs.edit().putString("game", "com.roblox.client").apply();
+        }
         engine = new Engine(new ShizukuDevice(this), state);
 
         LinearLayout root = new LinearLayout(this);
@@ -91,6 +92,8 @@ public class MainActivity extends Activity {
         gameButton = button(root, "", this::pickGame);
         appsButton = button(root, "", this::pickApps);
 
+        autoButton = button(root, "", this::toggleAuto);
+        modeButton = button(root, "", this::toggleGameMode);
         activeState = text(root, "");
         for (int p = Rules.ECONOMY; p <= Rules.EXTREME; p++) {
             int profile = p;
@@ -103,8 +106,9 @@ public class MainActivity extends Activity {
         serviceButton = button(root, "", this::toggleService);
         readingState = text(root, "");
         button(root, "Restaurar modificações", this::restoreMenu);
-        button(root, "Diagnóstico", this::diagnose);
-        button(root, "Gerar relatório", this::report);
+        button(root, "Partidas e comparação", this::matches);
+        button(root, "Diagnóstico rápido", this::diagnose);
+        button(root, "Gerar diagnóstico", this::report);
         message = text(root, "");
         message.setTextIsSelectable(true);
 
@@ -132,6 +136,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Aplicado pelo automatico, mas sem servico (ex.: aparelho reiniciado): restaurar agora.
+        if (!MonitorService.running && state.prefs.getBoolean("auto_applied", false)
+                && ShizukuDevice.authorized()) {
+            restoreQueued();
+        }
         refresh();
     }
 
@@ -149,6 +158,12 @@ public class MainActivity extends Activity {
                 : ShizukuDevice.authorized() ? "conectado e autorizado" : "conectado, falta autorizar"));
         gameButton.setText(state.game().isEmpty() ? "Escolher jogo" : "Jogo: " + label(state.game()));
         appsButton.setText("Apps a limitar em segundo plano: " + state.backgroundApps().size());
+        boolean auto = state.prefs.getBoolean("auto", false);
+        autoButton.setText("Aplicar ao abrir o jogo: " + (!auto ? "desligado"
+                : GameWatcher.allowed(this) ? "ligado (" + Rules.name(state.prefs.getInt("auto_profile",
+                Rules.BALANCED)) + ")" : "sem acesso de uso"));
+        modeButton.setText("Game Mode do Android: "
+                + (state.prefs.getBoolean("use_game_mode", false) ? "ligado" : "desligado"));
         int active = state.profile();
         activeState.setText("Perfil ativo: " + Rules.name(active)
                 + (active == Rules.NONE ? "" : "\n" + state.prefs.getString("profile_result", "")));
@@ -176,17 +191,17 @@ public class MainActivity extends Activity {
     private void explain(int profile) {
         String text;
         if (profile == Rules.ECONOMY) {
-            text = "Objetivo: gastar menos. Limita os apps escolhidos em segundo plano e pede o modo "
-                    + "bateria ao jogo, se ele tiver. O jogo pode reduzir qualidade ou FPS por conta própria.";
+            text = "Gastar menos: bloqueia o segundo plano dos apps escolhidos e adia suas tarefas "
+                    + "(faixa \"rare\"). Com Game Mode ligado, pede o modo bateria.";
         } else if (profile == Rules.BALANCED) {
-            text = "Objetivo: estabilidade. Limita os apps escolhidos em segundo plano e não troca o modo "
-                    + "do jogo. Pode liberar memória; o ganho não é garantido.";
+            text = "Estabilidade: só bloqueia o segundo plano dos apps escolhidos. Não mexe no modo "
+                    + "do jogo nem encerra processos.";
         } else {
-            text = "Objetivo: desempenho sustentável. Limita os apps escolhidos e pede o modo performance "
-                    + "ao jogo, se ele tiver. Pode esquentar e gastar mais; acompanhe a temperatura.";
+            text = "Desempenho sustentável: bloqueia o segundo plano e encerra processos em cache dos apps "
+                    + "escolhidos. Com Game Mode ligado, pede performance, exceto com calor severo.";
         }
-        text += "\n\nPrecisa do Shizuku autorizado. Apps limitados podem atrasar notificações. "
-                + "O app não grava resolução, DPI nem CPU/GPU; o jogo pode ajustar os próprios gráficos. O ajuste fica até você restaurar ou trocar de perfil.";
+        text += "\n\nPrecisa do Shizuku. Apps escolhidos podem atrasar notificações. O ganho não é "
+                + "garantido e depende de quais apps você escolher.";
         new AlertDialog.Builder(this)
                 .setTitle(Rules.name(profile))
                 .setMessage(text)
@@ -200,34 +215,20 @@ public class MainActivity extends Activity {
             toast("Este app só altera o Moto G34. Modelo atual: " + Build.MODEL);
             return;
         }
+        if (state.prefs.getBoolean("auto", false)) {
+            state.prefs.edit().putInt("auto_profile", profile).apply();
+            message.setText(Rules.name(profile) + " será aplicado quando o jogo abrir.");
+            refresh();
+            return;
+        }
         if (!ShizukuDevice.authorized()) {
             toast("Autorize o Shizuku antes de ativar um perfil");
             return;
         }
         work("Aplicando " + Rules.name(profile) + "...", () -> {
-            int before = state.profile();
-            List<Engine.Result> results =
-                    engine.apply(Rules.changes(profile, state.game(), limitable()));
-            state.evidence(results);
-            String summary = summary(results);
-            state.prefs.edit().putInt("active_profile", profile)
-                    .putInt("previous_profile", before == profile
-                            ? state.prefs.getInt("previous_profile", Rules.NONE) : before)
-                    .putString("profile_result", summary).commit();
-            return Rules.name(profile) + "\n" + details(results);
+            Optimizer.Run run = Optimizer.activate(this, profile);
+            return Rules.name(profile) + "\n" + run.note + details(run.results);
         });
-    }
-
-    private String summary(List<Engine.Result> results) {
-        int done = 0, problems = 0;
-        for (Engine.Result r : results) {
-            if (r.outcome == Engine.Outcome.APPLIED || r.outcome == Engine.Outcome.ALREADY
-                    || r.outcome == Engine.Outcome.RESTORED) done++;
-            else problems++;
-        }
-        if (done + problems == 0) return "Só monitoramento: escolha um jogo ou apps para ter ajustes.";
-        if (problems == 0) return "Ajustes confirmados: " + done;
-        return "Parcial: " + done + " confirmados, " + problems + " não aplicados";
     }
 
     private String details(List<Engine.Result> results) {
@@ -273,25 +274,6 @@ public class MainActivity extends Activity {
         return list;
     }
 
-    /** Teclado, telefone, SMS, tela inicial e relogio nunca entram na lista de limitados. */
-    private boolean essential(String pkg) {
-        if (pkg.equals(Telephony.Sms.getDefaultSmsPackage(this))) return true;
-        TelecomManager telecom = getSystemService(TelecomManager.class);
-        if (telecom != null && pkg.equals(telecom.getDefaultDialerPackage())) return true;
-        String keyboard = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
-        if (keyboard != null && keyboard.startsWith(pkg + "/")) return true;
-        ResolveInfo home = getPackageManager().resolveActivity(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
-        if (home != null && home.activityInfo.packageName.equals(pkg)) return true;
-        return pkg.contains("clock") || pkg.contains("alarm");
-    }
-
-    private Set<String> limitable() {
-        Set<String> chosen = state.backgroundApps();
-        chosen.removeIf(this::essential);
-        return chosen;
-    }
-
     private void pickGame() {
         List<App> list = apps();
         String[] names = new String[list.size()];
@@ -309,7 +291,7 @@ public class MainActivity extends Activity {
     private void pickApps() {
         List<App> list = new ArrayList<>();
         for (App app : apps()) {
-            if (!app.game && !essential(app.pkg)) list.add(app);
+            if (!app.game && !Optimizer.essential(this, app.pkg)) list.add(app);
         }
         Set<String> chosen = state.backgroundApps();
         String[] names = new String[list.size()];
@@ -364,15 +346,58 @@ public class MainActivity extends Activity {
 
     private void restoreAll(boolean force) {
         work("Restaurando...", () -> {
-            List<Engine.Result> results = engine.restoreAll(force);
-            state.evidence(results);
-            if (engine.active().isEmpty()) {
-                state.prefs.edit().putInt("active_profile", Rules.NONE).commit();
-                return "Tudo restaurado." + (results.isEmpty() ? " Não havia ajustes." : details(results));
-            }
-            state.prefs.edit().putString("profile_result", "Restauração incompleta").commit();
-            return "Restauração incompleta.\n" + details(results);
+            Optimizer.Run run = Optimizer.restoreAll(this, force);
+            return (engine.active().isEmpty() ? "Tudo restaurado." : "Restauração incompleta.")
+                    + details(run.results);
         });
+    }
+
+    /** Vai para a fila mesmo com outra operacao em andamento; nunca e descartado. */
+    private void restoreQueued() {
+        AppState.WORKER.execute(() -> {
+            Optimizer.restoreAll(this, false);
+            runOnUiThread(this::refresh);
+        });
+    }
+
+    // Automático
+
+    private void toggleAuto() {
+        if (state.prefs.getBoolean("auto", false)) {
+            state.prefs.edit().putBoolean("auto", false).apply();
+            if (state.prefs.getBoolean("auto_applied", false)) restoreQueued();
+            refresh();
+            return;
+        }
+        if (!GameWatcher.allowed(this)) {
+            askUsageAccess();
+            return;
+        }
+        if (state.game().isEmpty()) {
+            toast("Escolha o jogo primeiro");
+            return;
+        }
+        int profile = state.profile() == Rules.NONE ? Rules.BALANCED : state.profile();
+        state.prefs.edit().putBoolean("auto", true).putInt("auto_profile", profile).apply();
+        if (state.profile() != Rules.NONE) restoreAll(false);
+        if (!MonitorService.running) toggleService();
+        refresh();
+    }
+
+    private void toggleGameMode() {
+        if (state.prefs.getBoolean("use_game_mode", false)) {
+            state.prefs.edit().putBoolean("use_game_mode", false).apply();
+            selectionChanged();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Usar o Game Mode?")
+                .setMessage("Economia pede o modo bateria e Extreme o performance, só se o jogo oferecer. "
+                        + "O app não grava resolução, mas o próprio jogo pode mudar gráficos ou FPS nesses modos.")
+                .setPositiveButton("Ligar", (d, w) -> {
+                    state.prefs.edit().putBoolean("use_game_mode", true).apply();
+                    selectionChanged();
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private void previousProfile() {
@@ -432,8 +457,36 @@ public class MainActivity extends Activity {
         boolean start = !MonitorService.running;
         state.prefs.edit().putBoolean("service_wanted", start).remove("service_error").apply();
         if (start) startForegroundService(intent);
-        else stopService(intent);
+        else {
+            stopService(intent);
+            // Sem o servico o automatico nao restaura sozinho.
+            state.prefs.edit().putBoolean("auto", false).apply();
+            if (state.prefs.getBoolean("auto_applied", false)) restoreQueued();
+        }
         serviceState.postDelayed(this::refresh, 500);
+    }
+
+    private void matches() {
+        if (!GameWatcher.allowed(this)) {
+            askUsageAccess();
+            return;
+        }
+        List<Session> sessions = state.sessions();
+        StringBuilder s = new StringBuilder(Session.compare(sessions));
+        s.append("\nPara comparar: com o serviço ativo, jogue 2 partidas sem otimização (automático "
+                + "desligado e tudo restaurado) e 2 com um perfil, todas com mais de 5 minutos.\n");
+        for (Session session : sessions) s.append('\n').append(Report.summary(session));
+        message.setText(s.toString());
+    }
+
+    private void askUsageAccess() {
+        new AlertDialog.Builder(this).setTitle("Acesso de uso")
+                .setMessage("Para saber quando o jogo abre, permita o \"Acesso de uso\" ao Neon G34 e volte "
+                        + "aqui. Se a opção estiver bloqueada, abra as informações do app e, no menu, "
+                        + "toque em \"Permitir configurações restritas\".")
+                .setPositiveButton("Abrir", (d, w) -> startActivity(
+                        new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)))
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private void diagnose() {

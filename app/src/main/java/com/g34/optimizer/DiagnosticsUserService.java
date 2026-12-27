@@ -67,6 +67,48 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("cmd", "game", "list-configs", pkg);
     }
 
+    @Override
+    public String getBucket(String pkg) {
+        check(pkg);
+        return run("am", "get-standby-bucket", pkg);
+    }
+
+    @Override
+    public String setBucket(String pkg, String bucket) {
+        check(pkg);
+        if (!bucket.matches("10|20|30|40|45")) throw new IllegalArgumentException("faixa");
+        return run("am", "set-standby-bucket", pkg, bucket);
+    }
+
+    /** "am kill" so encerra processos em cache; nao e force-stop. */
+    @Override
+    public String killCached(String pkg) {
+        check(pkg);
+        return run("am", "kill", pkg);
+    }
+
+    /** Contadores de quadros do SurfaceFlinger: so em memoria, nada e gravado no aparelho. */
+    @Override
+    public String startFrames() {
+        run("dumpsys", "SurfaceFlinger", "--timestats", "-clear");
+        return run("dumpsys", "SurfaceFlinger", "--timestats", "-enable");
+    }
+
+    @Override
+    public String readFrames(String pkg) {
+        check(pkg);
+        String all = run(2_000_000, "dumpsys", "SurfaceFlinger", "--timestats", "-dump");
+        int newline = all.indexOf('\n');
+        if (newline < 0) return all;
+        String found = FrameStats.filter(all.substring(newline + 1), pkg);
+        return all.substring(0, newline + 1) + (found.length() > 100_000 ? found.substring(0, 100_000) : found);
+    }
+
+    @Override
+    public String stopFrames() {
+        return run("dumpsys", "SurfaceFlinger", "--timestats", "-disable");
+    }
+
     private static void check(String pkg) {
         if (!Rules.validPackage(pkg)) throw new IllegalArgumentException("pacote invalido");
     }
@@ -76,6 +118,10 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     private String run(String... command) {
+        return run(LIMIT, command);
+    }
+
+    private String run(int limit, String... command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -85,7 +131,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                     int n;
                     while ((n = in.read(buffer)) != -1) {
                         synchronized (bytes) {
-                            if (bytes.size() < LIMIT) bytes.write(buffer, 0, Math.min(n, LIMIT - bytes.size()));
+                            if (bytes.size() < limit) bytes.write(buffer, 0, Math.min(n, limit - bytes.size()));
                         }
                     }
                 } catch (Exception ignored) {

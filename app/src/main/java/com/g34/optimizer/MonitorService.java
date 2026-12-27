@@ -27,6 +27,49 @@ public class MonitorService extends Service {
     private Handler handler;
     private AppState state;
     private String lastText = "";
+    private GameWatcher watcher;
+    private PowerManager.OnThermalStatusChangedListener thermalListener;
+
+    private final Runnable watch = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                watcher.check();
+                guardHeat();
+            } catch (RuntimeException e) {
+                state.prefs.edit().putString("service_error", e.toString()).apply();
+            }
+            handler.postDelayed(this, state.prefs.getBoolean("auto", false) ? 3000
+                    : GameWatcher.allowed(MonitorService.this) ? 5000 : 10000);
+        }
+    };
+
+    /** Severo: desfaz o modo performance. So volta quando cair para "leve" ou menos. */
+    private void guardHeat() {
+        int status = getSystemService(PowerManager.class).getCurrentThermalStatus();
+        boolean hold = state.prefs.getBoolean("thermal_hold", false);
+        if (status >= PowerManager.THERMAL_STATUS_SEVERE && !hold) {
+            state.prefs.edit().putBoolean("thermal_hold", true).commit();
+            state.history("protecao termica: aquecimento severo");
+            AppState.WORKER.execute(() -> {
+                Engine engine = new Engine(new ShizukuDevice(this), state);
+                for (Engine.Entry e : engine.active()) {
+                    if (e.type.equals(Engine.GAME_MODE) && e.applied.equals("performance")) {
+                        state.evidence(java.util.Collections.singletonList(engine.restore(e.key(), false)));
+                        state.prefs.edit().putBoolean("heat_removed", true).commit();
+                    }
+                }
+            });
+        } else if (status <= PowerManager.THERMAL_STATUS_LIGHT && hold) {
+            state.prefs.edit().putBoolean("thermal_hold", false).commit();
+            state.history("protecao termica: temperatura voltou ao normal");
+            // So reaplica o que o proprio calor desfez.
+            if (state.profile() == Rules.EXTREME && state.prefs.getBoolean("heat_removed", false)) {
+                state.prefs.edit().remove("heat_removed").apply();
+                AppState.WORKER.execute(() -> Optimizer.activate(this, Rules.EXTREME));
+            }
+        }
+    }
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -104,7 +147,11 @@ public class MonitorService extends Service {
         thread.start();
         handler = new Handler(thread.getLooper());
         running = true;
+        watcher = new GameWatcher(this, state, handler);
         handler.post(tick);
+        handler.post(watch);
+        thermalListener = status -> handler.post(this::guardHeat);
+        getSystemService(PowerManager.class).addThermalStatusListener(thermalListener);
     }
 
     private Notification notification(boolean hot, String text) {
@@ -134,6 +181,9 @@ public class MonitorService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (thermalListener != null) {
+            getSystemService(PowerManager.class).removeThermalStatusListener(thermalListener);
+        }
         if (thread != null) thread.quitSafely();
         super.onDestroy();
     }

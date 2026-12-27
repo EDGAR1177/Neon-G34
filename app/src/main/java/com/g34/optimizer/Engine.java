@@ -12,6 +12,8 @@ import java.util.Map;
 public class Engine {
     public static final String BACKGROUND = "segundo_plano";
     public static final String GAME_MODE = "modo_de_jogo";
+    /** Faixa de espera do app. O proprio Android a muda quando o app e usado. */
+    public static final String BUCKET = "faixa_de_espera";
 
     public interface Device {
         /** Valor atual normalizado. Lanca excecao se nao for possivel ler com seguranca. */
@@ -146,7 +148,14 @@ public class Engine {
             return log(c.type, c.pkg, Outcome.SKIPPED, "valor original ilegivel: " + message(ex));
         }
 
-        if (previous != null && !current.equals(previous.applied) && !current.equals(previous.original)) {
+        boolean moved = previous != null && !current.equals(previous.applied) && !current.equals(previous.original);
+        if (moved && c.type.equals(BUCKET)) {
+            // O Android reclassificou o app: o valor atual passa a ser o original.
+            map.remove(key);
+            previous = null;
+            moved = false;
+        }
+        if (moved) {
             previous.state = "CONFLITO";
             save(map);
             return log(c.type, c.pkg, Outcome.CONFLICT, "alterado por fora para " + current + "; mantido");
@@ -215,6 +224,11 @@ public class Engine {
         try {
             String current = device.read(e.type, e.pkg);
             if (!current.equals(e.original)) {
+                if (!force && e.type.equals(BUCKET) && !current.equals(e.applied)) {
+                    map.remove(key);
+                    save(map);
+                    return log(e.type, e.pkg, Outcome.ALREADY, "o Android ja reclassificou o app");
+                }
                 if (!force && !current.equals(e.applied)) {
                     e.state = "CONFLITO";
                     save(map);

@@ -29,18 +29,27 @@ public final class Rules {
         return profile == ECONOMY ? 60 : profile == EXTREME ? 20 : 30;
     }
 
-    public static List<Engine.Change> changes(int profile, String game, Collection<String> apps) {
+    /** gameMode = usuario autorizou trocar o modo do jogo; hot = aquecimento severo. */
+    public static List<Engine.Change> changes(int profile, String game, Collection<String> apps,
+            boolean gameMode, boolean hot) {
         List<Engine.Change> list = new ArrayList<>();
         if (profile == NONE) return list;
         for (String app : apps) {
             if (validPackage(app) && !app.equals(game)) {
                 list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
+                if (profile == ECONOMY) list.add(new Engine.Change(Engine.BUCKET, app, "40"));
             }
         }
-        if (validPackage(game) && profile != BALANCED) {
+        if (gameMode && validPackage(game) && profile != BALANCED && !(hot && profile == EXTREME)) {
             list.add(new Engine.Change(Engine.GAME_MODE, game, profile == ECONOMY ? "battery" : "performance"));
         }
         return list;
+    }
+
+    /** Saida de "am get-standby-bucket PKG": um numero conhecido. */
+    public static String parseBucket(String output) {
+        String value = output.trim();
+        return value.matches("5|10|20|30|40|45|50") ? value : null;
     }
 
     public static boolean validPackage(String pkg) {

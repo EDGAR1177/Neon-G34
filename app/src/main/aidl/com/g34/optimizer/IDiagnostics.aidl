@@ -10,4 +10,10 @@ interface IDiagnostics {
     String setGameMode(String pkg, String mode) = 5;
     String getOverlay(String pkg) = 6;
     String listConfigs(String pkg) = 7;
+    String getBucket(String pkg) = 8;
+    String setBucket(String pkg, String bucket) = 9;
+    String killCached(String pkg) = 10;
+    String startFrames() = 11;
+    String readFrames(String pkg) = 12;
+    String stopFrames() = 13;
 }

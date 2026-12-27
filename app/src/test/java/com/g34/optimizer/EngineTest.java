@@ -21,7 +21,7 @@ public class EngineTest {
         @Override
         public String read(String type, String pkg) throws Exception {
             if (unreadable) throw new Exception("sem leitura");
-            return values.getOrDefault(type + pkg, type.equals(Engine.BACKGROUND) ? "allow" : "standard");
+            return values.getOrDefault(type + pkg, type.equals(Engine.BACKGROUND) ? "allow" : type.equals(Engine.BUCKET) ? "20" : "standard");
         }
 
         @Override
@@ -63,7 +63,7 @@ public class EngineTest {
     private static final String APP_KEY = Engine.BACKGROUND + "|" + APP;
 
     private void profile(int profile) {
-        engine.apply(Rules.changes(profile, GAME, Arrays.asList(APP)));
+        engine.apply(Rules.changes(profile, GAME, Arrays.asList(APP), true, false));
     }
 
     private String app() {
@@ -106,7 +106,7 @@ public class EngineTest {
     @Test
     public void ignoredWriteIsNotRecordedAsApplied() {
         device.ignoreWrites = true;
-        List<Engine.Result> results = engine.apply(Rules.changes(Rules.BALANCED, null, Arrays.asList(APP)));
+        List<Engine.Result> results = engine.apply(Rules.changes(Rules.BALANCED, null, Arrays.asList(APP), true, false));
         assertEquals(Engine.Outcome.FAILED, results.get(0).outcome);
         assertTrue(engine.active().isEmpty());
     }
@@ -151,6 +151,24 @@ public class EngineTest {
         int writes = device.writes;
         engine.discard(APP_KEY);
         assertEquals(writes, device.writes);
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void profilesAreDifferentAndRespectHeatAndConsent() {
+        assertEquals(3, Rules.changes(Rules.ECONOMY, GAME, Arrays.asList(APP), true, false).size());
+        assertEquals(1, Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), true, false).size());
+        assertEquals(2, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, false).size());
+        assertEquals(1, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, true).size());
+        assertEquals(1, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), false, false).size());
+    }
+
+    @Test
+    public void bucketMovedByAndroidIsNotOverwritten() {
+        profile(Rules.ECONOMY);
+        device.values.put(Engine.BUCKET + APP, "10");
+        engine.restoreAll(false);
+        assertEquals("10", device.values.get(Engine.BUCKET + APP));
         assertTrue(engine.active().isEmpty());
     }
 
