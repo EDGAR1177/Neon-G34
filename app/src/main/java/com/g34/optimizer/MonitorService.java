@@ -1,50 +1,129 @@
 package com.g34.optimizer;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.os.BatteryManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.PowerManager;
 
-/** Servico leve: so reage a mudancas de estado termico, sem consultas em ciclo. */
+import java.util.Locale;
+
+/** Monitor leve de RAM, temperatura e perfil. Nao altera nada no aparelho. */
 public class MonitorService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "monitor";
-    private PowerManager.OnThermalStatusChangedListener listener;
+    private HandlerThread thread;
+    private Handler handler;
+    private AppState state;
+    private String lastText = "";
+
+    private final Runnable tick = new Runnable() {
+        @Override
+        public void run() {
+            try {
+                Reading reading = read(MonitorService.this);
+                String text = reading.summary() + " | " + Rules.name(state.profile())
+                        + (ShizukuDevice.connected() ? "" : " | Shizuku desconectado");
+                if (running && !text.equals(lastText)) {
+                    getSystemService(NotificationManager.class).notify(1, notification(reading.hot(), text));
+                    lastText = text;
+                }
+                state.prefs.edit().putLong("tick", System.currentTimeMillis()).apply();
+            } catch (RuntimeException e) {
+                state.prefs.edit().putString("service_error", e.toString()).apply();
+            }
+            handler.postDelayed(this, Rules.monitorSeconds(state.profile()) * 1000L);
+        }
+    };
+
+    static class Reading {
+        long freeMb, totalMb;
+        boolean lowMemory;
+        float batteryC = Float.NaN, headroom = Float.NaN;
+        int thermal;
+
+        boolean hot() {
+            return thermal >= PowerManager.THERMAL_STATUS_MODERATE || batteryC >= 42f;
+        }
+
+        String summary() {
+            return String.format(Locale.ROOT, "RAM livre %d MB%s | Bateria %s | %s", freeMb,
+                    lowMemory ? " (baixa)" : "",
+                    Float.isNaN(batteryC) ? "?" : String.format(Locale.ROOT, "%.1f C", batteryC),
+                    thermalName(thermal));
+        }
+    }
+
+    static Reading read(Context context) {
+        Reading r = new Reading();
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        context.getSystemService(ActivityManager.class).getMemoryInfo(memory);
+        r.freeMb = memory.availMem / 1048576;
+        r.totalMb = memory.totalMem / 1048576;
+        r.lowMemory = memory.lowMemory;
+        Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (battery != null) {
+            int tenths = battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+            if (tenths != Integer.MIN_VALUE) r.batteryC = tenths / 10f;
+        }
+        PowerManager power = context.getSystemService(PowerManager.class);
+        r.thermal = power.getCurrentThermalStatus();
+        return r;
+    }
 
     @Override
     public void onCreate() {
         super.onCreate();
-        getSystemService(NotificationManager.class).createNotificationChannel(
-                new NotificationChannel(CHANNEL, "Monitor", NotificationManager.IMPORTANCE_LOW));
-        PowerManager power = getSystemService(PowerManager.class);
-        Notification first = notification(power.getCurrentThermalStatus());
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        } else {
-            startForeground(1, first);
+        state = new AppState(this);
+        try {
+            getSystemService(NotificationManager.class).createNotificationChannel(
+                    new NotificationChannel(CHANNEL, "Monitor", NotificationManager.IMPORTANCE_LOW));
+            Notification first = notification(false, "Iniciando monitoramento");
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(1, first);
+            }
+        } catch (RuntimeException e) {
+            state.prefs.edit().putString("service_error", e.toString()).apply();
+            stopSelf();
+            return;
         }
-        listener = status -> getSystemService(NotificationManager.class).notify(1, notification(status));
-        power.addThermalStatusListener(listener);
+        thread = new HandlerThread("monitor");
+        thread.start();
+        handler = new Handler(thread.getLooper());
         running = true;
+        handler.post(tick);
     }
 
-    private Notification notification(int status) {
+    private Notification notification(boolean hot, String text) {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle("Neon G34 ativo")
-                .setContentText("Estado termico: " + thermalName(status))
+                .setContentTitle(hot ? "Neon G34: aparelho quente" : "Neon G34 ativo")
+                .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
     }
 
     static String thermalName(int status) {
         String[] names = {"normal", "leve", "moderado", "severo", "critico", "emergencia", "desligamento"};
-        return status >= 0 && status < names.length ? names[status] : "desconhecido";
+        return "termico " + (status >= 0 && status < names.length ? names[status] : "desconhecido");
     }
 
     @Override
@@ -55,9 +134,7 @@ public class MonitorService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        if (listener != null) {
-            getSystemService(PowerManager.class).removeThermalStatusListener(listener);
-        }
+        if (thread != null) thread.quitSafely();
         super.onDestroy();
     }
 

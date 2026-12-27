@@ -1,0 +1,264 @@
+package com.g34.optimizer;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Aplica e restaura ajustes. Regra central: so altera o que conseguiu ler e registrar antes.
+ * Sem dependencias do Android, para poder ser testado.
+ */
+public class Engine {
+    public static final String BACKGROUND = "segundo_plano";
+    public static final String GAME_MODE = "modo_de_jogo";
+
+    public interface Device {
+        /** Valor atual normalizado. Lanca excecao se nao for possivel ler com seguranca. */
+        String read(String type, String pkg) throws Exception;
+
+        void write(String type, String pkg, String value) throws Exception;
+
+        /** Motivo para nao aplicar o valor, ou null se puder. */
+        String unsupported(String type, String pkg, String value) throws Exception;
+    }
+
+    public interface Store {
+        List<String> entries();
+
+        /** Gravacao sincrona. false = nao foi possivel guardar, entao nada deve ser alterado. */
+        boolean save(List<String> entries);
+
+        void history(String line);
+    }
+
+    public enum Outcome { APPLIED, ALREADY, RESTORED, SKIPPED, FAILED, CONFLICT }
+
+    public static class Result {
+        public final String type, pkg, detail;
+        public final Outcome outcome;
+
+        Result(String type, String pkg, Outcome outcome, String detail) {
+            this.type = type;
+            this.pkg = pkg;
+            this.outcome = outcome;
+            this.detail = detail;
+        }
+    }
+
+    public static class Entry {
+        public String type, pkg, original, applied, state;
+        public long time;
+
+        Entry(String type, String pkg, String original, String applied, String state, long time) {
+            this.type = type;
+            this.pkg = pkg;
+            this.original = original;
+            this.applied = applied;
+            this.state = state;
+            this.time = time;
+        }
+
+        public String key() {
+            return type + "|" + pkg;
+        }
+
+        String encode() {
+            return type + "\t" + pkg + "\t" + original + "\t" + applied + "\t" + state + "\t" + time;
+        }
+
+        static Entry decode(String line) {
+            String[] p = line.split("\t");
+            if (p.length != 6) return null;
+            try {
+                return new Entry(p[0], p[1], p[2], p[3], p[4], Long.parseLong(p[5]));
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+    }
+
+    public static final class Change {
+        final String type, pkg, value;
+
+        public Change(String type, String pkg, String value) {
+            this.type = type;
+            this.pkg = pkg;
+            this.value = value;
+        }
+    }
+
+    private final Device device;
+    private final Store store;
+
+    public Engine(Device device, Store store) {
+        this.device = device;
+        this.store = store;
+    }
+
+    public List<Entry> active() {
+        return new ArrayList<>(load().values());
+    }
+
+    private Map<String, Entry> load() {
+        Map<String, Entry> map = new LinkedHashMap<>();
+        for (String line : store.entries()) {
+            Entry e = Entry.decode(line);
+            if (e != null) map.put(e.key(), e);
+        }
+        return map;
+    }
+
+    private boolean save(Map<String, Entry> map) {
+        List<String> lines = new ArrayList<>();
+        for (Entry e : map.values()) lines.add(e.encode());
+        return store.save(lines);
+    }
+
+    /** Deixa o aparelho com exatamente os ajustes pedidos; o resto do registro e restaurado. */
+    public List<Result> apply(List<Change> changes) {
+        List<Result> results = new ArrayList<>();
+        Map<String, Change> wanted = new LinkedHashMap<>();
+        for (Change c : changes) wanted.put(c.type + "|" + c.pkg, c);
+        for (Entry e : active()) {
+            if (!wanted.containsKey(e.key())) results.add(restore(e.key(), false));
+        }
+        for (Change c : wanted.values()) results.add(applyOne(c));
+        return results;
+    }
+
+    private Result applyOne(Change c) {
+        Map<String, Entry> map = load();
+        String key = c.type + "|" + c.pkg;
+        Entry previous = map.get(key);
+        String current;
+        try {
+            String reason = device.unsupported(c.type, c.pkg, c.value);
+            if (reason != null) {
+                if (previous != null) {
+                    Result undone = restore(key, false);
+                    if (undone.outcome != Outcome.RESTORED) return undone;
+                }
+                return log(c.type, c.pkg, Outcome.SKIPPED, reason);
+            }
+            current = device.read(c.type, c.pkg);
+        } catch (Exception ex) {
+            return log(c.type, c.pkg, Outcome.SKIPPED, "valor original ilegivel: " + message(ex));
+        }
+
+        if (previous != null && !current.equals(previous.applied) && !current.equals(previous.original)) {
+            previous.state = "CONFLITO";
+            save(map);
+            return log(c.type, c.pkg, Outcome.CONFLICT, "alterado por fora para " + current + "; mantido");
+        }
+        String original = previous != null ? previous.original : current;
+        if (current.equals(c.value)) {
+            if (previous != null) {
+                if (c.value.equals(original)) {
+                    map.remove(key);
+                } else {
+                    previous.applied = c.value;
+                    previous.state = "APLICADO";
+                }
+                save(map);
+            }
+            return log(c.type, c.pkg, Outcome.ALREADY, "ja estava em " + current);
+        }
+
+        // Registro "PENDENTE" antes de escrever: sobrevive a um encerramento no meio.
+        Entry entry = new Entry(c.type, c.pkg, original, c.value, "PENDENTE", System.currentTimeMillis());
+        map.put(key, entry);
+        if (!save(map)) return log(c.type, c.pkg, Outcome.SKIPPED, "nao foi possivel gravar o registro");
+
+        String failure;
+        try {
+            device.write(c.type, c.pkg, c.value);
+            String after = device.read(c.type, c.pkg);
+            if (after.equals(c.value)) {
+                if (c.value.equals(original)) map.remove(key);
+                else entry.state = "APLICADO";
+                save(map);
+                return log(c.type, c.pkg, Outcome.APPLIED, current + " -> " + c.value + " (original " + original + ")");
+            }
+            failure = "o sistema manteve " + after;
+        } catch (Exception ex) {
+            failure = message(ex);
+        }
+
+        // Falhou: tenta voltar ao valor de antes desta tentativa.
+        boolean reverted = false;
+        try {
+            if (!device.read(c.type, c.pkg).equals(current)) device.write(c.type, c.pkg, current);
+            reverted = device.read(c.type, c.pkg).equals(current);
+        } catch (Exception ex) {
+            failure += "; reversao: " + message(ex);
+        }
+        if (reverted) {
+            if (previous != null) map.put(key, previous);
+            else map.remove(key);
+        } else {
+            entry.state = "FALHA_AO_RESTAURAR";
+        }
+        save(map);
+        return log(c.type, c.pkg, Outcome.FAILED, failure);
+    }
+
+    /** force = restaurar mesmo que outra fonte tenha mudado o valor (so a pedido do usuario). */
+    public Result restore(String key, boolean force) {
+        Map<String, Entry> map = load();
+        Entry e = map.get(key);
+        if (e == null) {
+            String[] p = key.split("\\|", 2);
+            return new Result(p[0], p.length > 1 ? p[1] : "", Outcome.SKIPPED, "sem registro");
+        }
+        String failure;
+        try {
+            String current = device.read(e.type, e.pkg);
+            if (!current.equals(e.original)) {
+                if (!force && !current.equals(e.applied)) {
+                    e.state = "CONFLITO";
+                    save(map);
+                    return log(e.type, e.pkg, Outcome.CONFLICT, "alterado por fora para " + current
+                            + "; original era " + e.original);
+                }
+                device.write(e.type, e.pkg, e.original);
+                current = device.read(e.type, e.pkg);
+            }
+            if (current.equals(e.original)) {
+                map.remove(key);
+                save(map);
+                return log(e.type, e.pkg, Outcome.RESTORED, "voltou para " + e.original);
+            }
+            failure = "o sistema manteve " + current;
+        } catch (Exception ex) {
+            failure = message(ex);
+        }
+        e.state = "FALHA_AO_RESTAURAR";
+        save(map);
+        return log(e.type, e.pkg, Outcome.FAILED, "restauracao: " + failure);
+    }
+
+    /** Esquece um registro que nao da para restaurar (ex.: app desinstalado). Nao altera o aparelho. */
+    public void discard(String key) {
+        Map<String, Entry> map = load();
+        Entry e = map.remove(key);
+        if (e != null && save(map)) {
+            store.history(e.type + " " + e.pkg + " registro descartado; original era " + e.original);
+        }
+    }
+
+    public List<Result> restoreAll(boolean force) {
+        List<Result> results = new ArrayList<>();
+        for (Entry e : active()) results.add(restore(e.key(), force));
+        return results;
+    }
+
+    private Result log(String type, String pkg, Outcome outcome, String detail) {
+        store.history(type + " " + pkg + " " + outcome + ": " + detail);
+        return new Result(type, pkg, outcome, detail);
+    }
+
+    private static String message(Exception e) {
+        return e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+    }
+}

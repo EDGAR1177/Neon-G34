@@ -2,8 +2,9 @@ package com.g34.optimizer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.concurrent.TimeUnit;
 
-/** Roda no processo do Shizuku (UID shell). Somente comandos fixos de leitura. */
+/** Roda no processo do Shizuku (UID shell). Somente comandos fixos, com argumentos validados. */
 public class DiagnosticsUserService extends IDiagnostics.Stub {
     private static final int LIMIT = 6000;
 
@@ -13,38 +14,95 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     @Override
-    public String diagnose(String gamePackage) {
+    public String diagnose(String game) {
         StringBuilder out = new StringBuilder();
-        run(out, "getprop", "ro.product.model");
-        run(out, "getprop", "ro.build.version.release");
-        run(out, "cmd", "game"); // sem argumentos: mostra a ajuda
-        run(out, "settings", "get", "system", "peak_refresh_rate");
-        run(out, "settings", "get", "system", "min_refresh_rate");
-        if (gamePackage != null && gamePackage.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+")) {
-            run(out, "device_config", "get", "game_overlay", gamePackage);
-            run(out, "cmd", "game", "list-modes", gamePackage);
-            run(out, "cmd", "game", "list-configs", gamePackage);
+        append(out, "getprop", "ro.product.model");
+        append(out, "getprop", "ro.build.version.release");
+        append(out, "cmd", "game"); // sem argumentos: mostra a ajuda
+        if (Rules.validPackage(game)) {
+            append(out, "cmd", "game", "list-modes", game);
+            append(out, "cmd", "game", "list-configs", game);
+            append(out, "device_config", "get", "game_overlay", game);
+            append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
         }
-        run(out, "dumpsys", "thermalservice");
+        append(out, "dumpsys", "thermalservice");
         return out.toString();
     }
 
-    private void run(StringBuilder out, String... command) {
-        out.append("\n$ ").append(String.join(" ", command)).append('\n');
+    @Override
+    public String getBackground(String pkg) {
+        check(pkg);
+        return run("cmd", "appops", "get", pkg, "RUN_ANY_IN_BACKGROUND");
+    }
+
+    @Override
+    public String setBackground(String pkg, String mode) {
+        check(pkg);
+        if (!mode.matches("allow|ignore|deny|default|foreground")) throw new IllegalArgumentException("modo");
+        return run("cmd", "appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode);
+    }
+
+    @Override
+    public String listModes(String pkg) {
+        check(pkg);
+        return run("cmd", "game", "list-modes", pkg);
+    }
+
+    @Override
+    public String setGameMode(String pkg, String mode) {
+        check(pkg);
+        if (!mode.matches("standard|performance|battery|custom")) throw new IllegalArgumentException("modo");
+        return run("cmd", "game", "mode", mode, pkg);
+    }
+
+    @Override
+    public String getOverlay(String pkg) {
+        check(pkg);
+        return run("device_config", "get", "game_overlay", pkg);
+    }
+
+    @Override
+    public String listConfigs(String pkg) {
+        check(pkg);
+        return run("cmd", "game", "list-configs", pkg);
+    }
+
+    private static void check(String pkg) {
+        if (!Rules.validPackage(pkg)) throw new IllegalArgumentException("pacote invalido");
+    }
+
+    private void append(StringBuilder out, String... command) {
+        out.append("\n$ ").append(String.join(" ", command)).append('\n').append(run(command)).append('\n');
+    }
+
+    private String run(String... command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            try (InputStream in = process.getInputStream()) {
-                byte[] buffer = new byte[4096];
-                int n;
-                while ((n = in.read(buffer)) != -1) {
-                    if (bytes.size() < LIMIT) bytes.write(buffer, 0, Math.min(n, LIMIT - bytes.size()));
+            Thread reader = new Thread(() -> {
+                try (InputStream in = process.getInputStream()) {
+                    byte[] buffer = new byte[4096];
+                    int n;
+                    while ((n = in.read(buffer)) != -1) {
+                        synchronized (bytes) {
+                            if (bytes.size() < LIMIT) bytes.write(buffer, 0, Math.min(n, LIMIT - bytes.size()));
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // processo encerrado
                 }
+            });
+            reader.start();
+            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                return "-1\ntempo esgotado";
             }
-            out.append(bytes.toString("UTF-8").trim());
-            out.append("\n[saida ").append(process.waitFor()).append("]\n");
+            reader.join(2000);
+            synchronized (bytes) {
+                return process.exitValue() + "\n" + bytes.toString("UTF-8").trim();
+            }
         } catch (Exception e) {
-            out.append("ERRO: ").append(e).append('\n');
+            return "-1\n" + e;
         }
     }
 }

@@ -7,8 +7,17 @@ android {
         applicationId 'com.g34.optimizer'
         minSdk 30
         targetSdk 35
-        versionCode 7
-        versionName '0.7'
+        versionCode 8
+        versionName '1.0-beta'
+    }
+    // Chave de teste fixa: permite atualizar sem desinstalar e perder o registro de restauracao.
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
     }
     buildFeatures { aidl true }
     compileOptions {
@@ -20,4 +29,6 @@ android {
 dependencies {
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
+    implementation 'androidx.core:core:1.13.1'
+    testImplementation 'junit:junit:4.13.2'
 }

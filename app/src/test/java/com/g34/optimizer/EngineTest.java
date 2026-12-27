@@ -1,0 +1,170 @@
+package com.g34.optimizer;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public class EngineTest {
+    static class FakeDevice implements Engine.Device {
+        final Map<String, String> values = new HashMap<>();
+        boolean unreadable, ignoreWrites, noPerformance;
+        int writes;
+
+        @Override
+        public String read(String type, String pkg) throws Exception {
+            if (unreadable) throw new Exception("sem leitura");
+            return values.getOrDefault(type + pkg, type.equals(Engine.BACKGROUND) ? "allow" : "standard");
+        }
+
+        @Override
+        public void write(String type, String pkg, String value) {
+            writes++;
+            if (!ignoreWrites) values.put(type + pkg, value);
+        }
+
+        @Override
+        public String unsupported(String type, String pkg, String value) {
+            return noPerformance && value.equals("performance") ? "sem modo performance" : null;
+        }
+    }
+
+    static class MemoryStore implements Engine.Store {
+        List<String> saved = new ArrayList<>();
+        boolean broken;
+
+        @Override
+        public List<String> entries() {
+            return saved;
+        }
+
+        @Override
+        public boolean save(List<String> entries) {
+            if (broken) return false;
+            saved = new ArrayList<>(entries);
+            return true;
+        }
+
+        @Override
+        public void history(String line) { }
+    }
+
+    private final FakeDevice device = new FakeDevice();
+    private final MemoryStore store = new MemoryStore();
+    private final Engine engine = new Engine(device, store);
+    private static final String GAME = "com.example.game", APP = "com.example.app";
+    private static final String APP_KEY = Engine.BACKGROUND + "|" + APP;
+
+    private void profile(int profile) {
+        engine.apply(Rules.changes(profile, GAME, Arrays.asList(APP)));
+    }
+
+    private String app() {
+        return device.values.getOrDefault(Engine.BACKGROUND + APP, "allow");
+    }
+
+    private String mode() {
+        return device.values.getOrDefault(Engine.GAME_MODE + GAME, "standard");
+    }
+
+    @Test
+    public void switchingProfilesKeepsTheTrueOriginal() {
+        device.values.put(Engine.GAME_MODE + GAME, "custom");
+        profile(Rules.EXTREME);
+        profile(Rules.ECONOMY);
+        assertEquals("battery", mode());
+        profile(Rules.BALANCED);
+        assertEquals("custom", mode());
+        assertEquals("ignore", app());
+        engine.restoreAll(false);
+        assertEquals("allow", app());
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void unreadableValueIsNeverChanged() {
+        device.unreadable = true;
+        profile(Rules.EXTREME);
+        assertEquals(0, device.writes);
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void brokenStorageBlocksWrites() {
+        store.broken = true;
+        profile(Rules.EXTREME);
+        assertEquals(0, device.writes);
+    }
+
+    @Test
+    public void ignoredWriteIsNotRecordedAsApplied() {
+        device.ignoreWrites = true;
+        List<Engine.Result> results = engine.apply(Rules.changes(Rules.BALANCED, null, Arrays.asList(APP)));
+        assertEquals(Engine.Outcome.FAILED, results.get(0).outcome);
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void externalChangeIsNotOverwrittenUnlessForced() {
+        profile(Rules.BALANCED);
+        device.values.put(Engine.BACKGROUND + APP, "allow");
+        assertEquals(Engine.Outcome.CONFLICT, engine.restore(APP_KEY, false).outcome);
+        assertEquals("allow", app());
+        assertEquals(Engine.Outcome.RESTORED, engine.restore(APP_KEY, true).outcome);
+        assertEquals("allow", app());
+    }
+
+    @Test
+    public void unsupportedModeUndoesThePreviousProfile() {
+        profile(Rules.ECONOMY);
+        device.noPerformance = true;
+        profile(Rules.EXTREME);
+        assertEquals("standard", mode());
+    }
+
+    @Test
+    public void journalSurvivesANewEngine() {
+        profile(Rules.EXTREME);
+        new Engine(device, store).restoreAll(false);
+        assertEquals("standard", mode());
+        assertEquals("allow", app());
+    }
+
+    @Test
+    public void userValueEqualToTargetIsLeftAlone() {
+        device.values.put(Engine.BACKGROUND + APP, "ignore");
+        profile(Rules.BALANCED);
+        engine.restoreAll(false);
+        assertEquals("ignore", app());
+    }
+
+    @Test
+    public void discardForgetsWithoutWriting() {
+        profile(Rules.BALANCED);
+        int writes = device.writes;
+        engine.discard(APP_KEY);
+        assertEquals(writes, device.writes);
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void parsesOnlyKnownAnswers() {
+        assertEquals("allow", Rules.parseBackground("No operations.\nDefault mode: allow"));
+        assertNull(Rules.parseBackground("No operations."));
+        assertEquals("ignore", Rules.parseBackground("RUN_ANY_IN_BACKGROUND: ignore; time=+1m ago"));
+        assertNull(Rules.parseBackground("Uid mode: RUN_ANY_IN_BACKGROUND: ignore"));
+        assertNull(Rules.parseBackground("Error: unknown package"));
+        String modes = "a.b current mode: standard, available game modes: [standard,performance]";
+        assertEquals("standard", Rules.parseCurrentMode(modes));
+        assertTrue(Rules.modeAvailable(modes, "performance"));
+        assertTrue(!Rules.modeAvailable(modes, "battery"));
+        assertNull(Rules.parseCurrentMode("Game mode not supported"));
+    }
+}
