@@ -100,6 +100,19 @@ public class AppState implements Engine.Store {
         }
     }
 
+    /** A restauracao ao sair acontece depois de fechar a sessao: anota nela mesmo assim. */
+    void addToLastSession(List<Engine.Result> results) {
+        synchronized (AppState.class) {
+            List<Session> list = sessions();
+            if (list.isEmpty()) return;
+            for (Engine.Result r : results) {
+                list.get(list.size() - 1).events.add(time(System.currentTimeMillis()) + " " + r.type + " "
+                        + r.pkg + " " + r.outcome + ": " + r.detail);
+            }
+            saveSessions(list);
+        }
+    }
+
     void replaceSession(Session session) {
         synchronized (AppState.class) {
             List<Session> list = sessions();

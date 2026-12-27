@@ -34,16 +34,27 @@ public final class Rules {
             boolean gameMode, boolean hot) {
         List<Engine.Change> list = new ArrayList<>();
         if (profile == NONE) return list;
+        String bucket = profile == BALANCED ? "30" : "40"; // 30 = frequent, 40 = rare
         for (String app : apps) {
             if (validPackage(app) && !app.equals(game)) {
                 list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
-                if (profile == ECONOMY) list.add(new Engine.Change(Engine.BUCKET, app, "40"));
+                list.add(new Engine.Change(Engine.BUCKET, app, bucket));
             }
         }
         if (gameMode && validPackage(game) && profile != BALANCED && !(hot && profile == EXTREME)) {
             list.add(new Engine.Change(Engine.GAME_MODE, game, profile == ECONOMY ? "battery" : "performance"));
         }
         return list;
+    }
+
+    /** Equilibrado e Extreme liberam a memoria dos apps escolhidos ao ativar. */
+    public static boolean freesMemory(int profile) {
+        return profile == BALANCED || profile == EXTREME;
+    }
+
+    /** So o Extreme repete durante o jogo: memoria apertada, sem calor severo, a cada 5 min no maximo. */
+    public static boolean freesAgain(int profile, long freeMb, boolean lowMemory, boolean hot, long seconds) {
+        return profile == EXTREME && !hot && seconds >= 300 && (lowMemory || freeMb < 600);
     }
 
     /** Saida de "am get-standby-bucket PKG": um numero conhecido. */

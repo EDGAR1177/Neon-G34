@@ -2,14 +2,13 @@ package com.g34.optimizer;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 /** Uma partida registrada e a comparacao entre partidas. Sem Android, para ser testado. */
 final class Session {
-    static final int MIN_SECONDS = 300, MIN_FRAMES = 600, MIN_PER_SIDE = 2;
+    static final int MIN_SECONDS = 30, MIN_FRAMES = 600;
     private static final int TIMELINE_LIMIT = 120;
 
     String game = "", frameNote = "nenhuma leitura de quadros", signature = "";
@@ -21,7 +20,7 @@ final class Session {
     int thermalStart, thermalWorst, samples, gaps;
     long gapSeconds, frames, frameMs, slow, freezes;
     final List<String> before = new ArrayList<>(), applied = new ArrayList<>(),
-            events = new ArrayList<>(), timeline = new ArrayList<>();
+            events = new ArrayList<>(), info = new ArrayList<>(), timeline = new ArrayList<>();
 
     static Session begin(String game, long now, long ram, float temp, int thermal) {
         Session s = new Session();
@@ -111,6 +110,7 @@ final class Session {
                 .append(',').append(gaps).append(',').append(gapSeconds).append(',').append(frames)
                 .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes);
         s.append("\ns=").append(signature);
+        for (String x : info) s.append("\ni=").append(x.replace('\n', ' '));
         for (String x : before) s.append("\nb=").append(x.replace('\n', ' '));
         for (String x : applied) s.append("\na=").append(x.replace('\n', ' '));
         for (String x : events) s.append("\ne=").append(x.replace('\n', ' '));
@@ -128,6 +128,7 @@ final class Session {
                 if (key == 'g') s.game = x;
                 else if (key == 'n') s.frameNote = x;
                 else if (key == 's') s.signature = x;
+                else if (key == 'i') s.info.add(x);
                 else if (key == 'b') s.before.add(x);
                 else if (key == 'a') s.applied.add(x);
                 else if (key == 'e') s.events.add(x);
@@ -172,29 +173,83 @@ final class Session {
         return status >= 0 && status < names.length ? names[status] : "desconhecido";
     }
 
-    String label() {
-        if (mixed) return "condição mudou no meio";
-        if (profile == -1) return "curta demais para classificar";
-        return optimized ? "com otimização (" + Rules.name(profile) + ")" : "sem otimização";
-    }
-
     static String degrees(float value) {
         return Float.isNaN(value) ? "não lida" : String.format(Locale.ROOT, "%.1f C", value);
     }
 
+    private static List<String> matching(List<String> lines, String... keys) {
+        List<String> out = new ArrayList<>();
+        for (String line : lines) {
+            for (String key : keys) {
+                if (line.contains(key)) {
+                    out.add(line);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    private boolean heatActed() {
+        return thermalWorst >= 3 || !matching(events, "protecao termica: aquecimento severo", "SUSPENSO").isEmpty();
+    }
+
+    /** So conta o que foi conferido no sistema. RAM livre nunca entra na conclusao. */
+    String conclusion() {
+        if (seconds() < MIN_SECONDS) return "DADOS INSUFICIENTES";
+        if (heatActed()) return "PROTEÇÃO TÉRMICA ATIVADA";
+        boolean confirmed = !matching(applied, ": conferido").isEmpty()
+                || !matching(events, " ENCERRADO: ").isEmpty();
+        boolean problems = !matching(applied, "NÃO confere", "ilegível").isEmpty() || !problems().isEmpty();
+        if (!confirmed) return "NENHUMA OTIMIZAÇÃO APLICADA";
+        return problems ? "OTIMIZAÇÕES PARCIALMENTE APLICADAS" : "OTIMIZAÇÕES APLICADAS E VERIFICADAS";
+    }
+
+    private List<String> problems() {
+        List<String> list = matching(events, " FAILED: ", " CONFLICT: ", " SKIPPED: ");
+        list.removeIf(line -> line.contains("mais restrita"));
+        return list;
+    }
+
+    private static void block(StringBuilder s, String title, List<String> lines) {
+        s.append('\n').append(title).append(": ").append(lines.isEmpty() ? "nenhum" : "");
+        for (String line : lines) s.append("\n  ").append(line);
+    }
+
     String report() {
         SimpleDateFormat clock = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.ROOT);
-        StringBuilder s = new StringBuilder();
-        s.append("ANTES DA PARTIDA\nJogo: ").append(game)
+        StringBuilder s = new StringBuilder("INFORMAÇÕES DA SESSÃO\nJogo: ").append(game)
                 .append("\nInício: ").append(clock.format(new Date(start)))
-                .append("\nCondição: ").append(label())
-                .append("\nRAM disponível: ").append(ramStart).append(" MB")
-                .append("\nTemperatura da bateria: ").append(degrees(tempStart))
-                .append("\nEstado térmico: ").append(thermal(thermalStart))
-                .append("\nAjustes já ativos: ").append(before.isEmpty() ? "nenhum" : "");
-        for (String x : before) s.append("\n  ").append(x);
-        s.append("\n\nDURANTE A PARTIDA\nRAM: mínima ").append(ramMin).append(" MB, máxima ").append(ramMax)
-                .append(" MB\nLinha do tempo (tempo | bateria | RAM livre | térmico):");
+                .append("\nDuração: ").append(seconds() / 60).append(" min ").append(seconds() % 60).append(" s");
+        for (String x : info) s.append('\n').append(x);
+
+        s.append("\n\nOTIMIZAÇÕES");
+        block(s, "Já ativos ao abrir o jogo", before);
+        block(s, "Aplicados durante a sessão", matching(events, " APPLIED: ", " ENCERRADO: "));
+        block(s, "Conferidos no sistema", applied);
+        block(s, "Falhas e não aplicados", problems());
+        block(s, "Proteção térmica", matching(events, "protecao termica", "SUSPENSO"));
+        block(s, "Restaurados", matching(events, " RESTORED: "));
+        block(s, "Outros registros", matching(events, "MANTIDO", "Memoria:", "sem ajustes", "automatico:"));
+
+        s.append("\n\nMONITORAMENTO\nRAM livre: início ").append(ramStart).append(", fim ").append(ramEnd)
+                .append(", mínima ").append(ramMin).append(", máxima ").append(ramMax).append(" MB")
+                .append("\nBateria: início ").append(degrees(tempStart)).append(", fim ").append(degrees(tempEnd))
+                .append(", máxima ").append(degrees(tempMax))
+                .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
+                .append(thermal(thermalWorst))
+                .append("\nCarregando: ").append(charging ? "sim" : "não");
+        if (measured()) {
+            s.append(String.format(Locale.ROOT, "%nFPS médio aproximado (contador do Android): %.1f (%d quadros)",
+                    fps(), frames))
+                    .append(String.format(Locale.ROOT, "%nQuadros lentos (25 ms ou mais): %.1f%%", slowPercent()))
+                    .append("\nTravadas (100 ms ou mais): ").append(freezes);
+        } else {
+            s.append("\nFPS e travamentos: NÃO MEDIDOS (").append(frameNote).append(')');
+        }
+        s.append("\nFalhas de monitoramento: ").append(gaps == 0 && !interrupted ? "nenhuma"
+                : gaps + " lacuna(s), " + gapSeconds + " s" + (interrupted ? "; registro interrompido" : ""));
+        s.append("\nLinha do tempo (tempo | bateria | RAM livre | térmico):");
         for (String row : timeline) {
             String[] p = row.split(",");
             if (p.length != 4) continue;
@@ -202,97 +257,16 @@ final class Session {
             s.append(String.format(Locale.ROOT, "%n  %d:%02d | %s | %s MB | %s", t / 60, t % 60,
                     degrees(Float.parseFloat(p[1])), p[2], thermal(Integer.parseInt(p[3]))));
         }
-        s.append("\nAjustes conferidos durante a partida: ").append(applied.isEmpty() ? "nenhum" : "");
-        for (String x : applied) s.append("\n  ").append(x);
-        s.append("\nFalhas de monitoramento: ").append(gaps == 0 && !interrupted ? "nenhuma"
-                : gaps + " lacuna(s), " + gapSeconds + " s" + (interrupted ? "; registro interrompido" : ""));
-        s.append("\nEventos: ").append(events.isEmpty() ? "nenhum" : "");
-        for (String x : events) s.append("\n  ").append(x);
-        s.append("\n\nDEPOIS DA PARTIDA\nDuração: ").append(seconds() / 60).append(" min ")
-                .append(seconds() % 60).append(" s")
-                .append("\nRAM final: ").append(ramEnd).append(" MB")
-                .append("\nTemperatura final: ").append(degrees(tempEnd))
-                .append("\nTemperatura máxima: ").append(degrees(tempMax))
-                .append("\nPior estado térmico: ").append(thermal(thermalWorst))
-                .append("\nCarregando durante a partida: ").append(charging ? "sim" : "não");
-        if (measured()) {
-            s.append(String.format(Locale.ROOT, "%nFPS médio aproximado (contador do Android): %.1f (%d quadros)", fps(), frames))
-                    .append(String.format(Locale.ROOT, "%nQuadros lentos (25 ms ou mais): %.1f%%", slowPercent()))
-                    .append("\nTravadas (100 ms ou mais): ").append(freezes);
-        } else {
-            s.append("\nFPS e travamentos: NÃO MEDIDOS (").append(frameNote).append(')');
-        }
-        return s.append('\n').toString();
-    }
 
-    private static boolean usable(Session s) {
-        return !s.mixed && !s.interrupted && s.profile != -1 && s.measured() && s.seconds() >= MIN_SECONDS
-                && s.gapSeconds * 10 <= s.seconds();
-    }
-
-    private static boolean similar(Session a, Session b) {
-        return a.game.equals(b.game) && a.charging == b.charging
-                && Math.abs(a.seconds() - b.seconds()) <= 0.3 * Math.max(a.seconds(), b.seconds())
-                && Math.abs(a.tempStart - b.tempStart) <= 3f;
-    }
-
-    /** sessions em ordem cronologica. RAM livre nunca entra na conclusao. */
-    static String compare(List<Session> sessions) {
-        String none = "DADOS INSUFICIENTES\n";
-        Session reference = null;
-        for (int i = sessions.size() - 1; i >= 0 && reference == null; i--) {
-            if (usable(sessions.get(i))) reference = sessions.get(i);
+        String conclusion = conclusion();
+        s.append("\n\nCONCLUSÃO: ").append(conclusion).append('\n')
+                .append("Ajustes conferidos: ").append(matching(applied, ": conferido").size())
+                .append(". Apps com processos encerrados: ").append(matching(events, " ENCERRADO: ").size())
+                .append(". Falhas ou não aplicados: ").append(problems().size())
+                .append(". Restaurados: ").append(matching(events, " RESTORED: ").size()).append('.');
+        if (conclusion.startsWith("NENHUMA")) {
+            s.append("\nMotivo provável: nenhum app escolhido, nenhum perfil ativo ou Shizuku sem autorização.");
         }
-        if (reference == null) {
-            return none + "Nenhuma partida com FPS medido e pelo menos 5 minutos em uma única condição.\n";
-        }
-        int profile = reference.optimized ? reference.profile : -1;
-        for (int i = sessions.size() - 1; i >= 0 && profile == -1; i--) {
-            Session s = sessions.get(i);
-            if (usable(s) && s.optimized && similar(reference, s)) profile = s.profile;
-        }
-        List<Session> with = new ArrayList<>(), without = new ArrayList<>();
-        for (Session s : sessions) {
-            if (!usable(s) || !similar(reference, s)) continue;
-            if (!s.optimized) without.add(s);
-            else if (s.profile == profile) with.add(s);
-        }
-        if (with.size() < MIN_PER_SIDE || without.size() < MIN_PER_SIDE) {
-            return none + "Partidas semelhantes: " + with.size() + " com otimização e " + without.size()
-                    + " sem. São necessárias " + MIN_PER_SIDE + " de cada, com duração parecida (30%), "
-                    + "temperatura inicial parecida (3 C) e o mesmo estado de carregamento.\n";
-        }
-        int fps = direction(values(with, 0), values(without, 0), 3.0);
-        int smooth = -direction(values(with, 1), values(without, 1), 2.0);
-        String verdict = fps + smooth > 0 && fps >= 0 && smooth >= 0 ? "MELHORA DETECTADA"
-                : fps + smooth < 0 && fps <= 0 && smooth <= 0 ? "PIORA DETECTADA"
-                : "SEM DIFERENÇA SIGNIFICATIVA";
-        return verdict + "\n" + String.format(Locale.ROOT,
-                "Perfil comparado: %s%nCom (%d partidas): FPS %.1f, lentos %.1f%%, temperatura máx. %.1f C%n"
-                        + "Sem (%d partidas): FPS %.1f, lentos %.1f%%, temperatura máx. %.1f C%n",
-                Rules.name(profile), with.size(), median(values(with, 0)), median(values(with, 1)),
-                median(values(with, 2)), without.size(), median(values(without, 0)),
-                median(values(without, 1)), median(values(without, 2)))
-                + "Poucas partidas e cenas diferentes do jogo podem enganar: trate como indício.\n";
-    }
-
-    private static List<Double> values(List<Session> list, int kind) {
-        List<Double> out = new ArrayList<>();
-        for (Session s : list) out.add(kind == 0 ? s.fps() : kind == 1 ? s.slowPercent() : (double) s.tempMax);
-        Collections.sort(out);
-        return out;
-    }
-
-    private static double median(List<Double> sorted) {
-        int n = sorted.size();
-        return (sorted.get((n - 1) / 2) + sorted.get(n / 2)) / 2;
-    }
-
-    /** +1 / -1 so quando a diferenca passa do minimo E os dois grupos nao se sobrepoem. */
-    private static int direction(List<Double> a, List<Double> b, double minimum) {
-        double difference = median(a) - median(b);
-        if (difference >= minimum && a.get(0) > b.get(b.size() - 1)) return 1;
-        if (difference <= -minimum && a.get(a.size() - 1) < b.get(0)) return -1;
-        return 0;
+        return s.append("\nIsto diz o que foi feito e conferido; não prova ganho de FPS.\n").toString();
     }
 }

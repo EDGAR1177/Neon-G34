@@ -157,10 +157,10 @@ public class EngineTest {
     @Test
     public void profilesAreDifferentAndRespectHeatAndConsent() {
         assertEquals(3, Rules.changes(Rules.ECONOMY, GAME, Arrays.asList(APP), true, false).size());
-        assertEquals(1, Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), true, false).size());
-        assertEquals(2, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, false).size());
-        assertEquals(1, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, true).size());
-        assertEquals(1, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), false, false).size());
+        assertEquals(2, Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), true, false).size());
+        assertEquals(3, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, false).size());
+        assertEquals(2, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, true).size());
+        assertEquals(2, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), false, false).size());
     }
 
     @Test
@@ -170,6 +170,23 @@ public class EngineTest {
         engine.restoreAll(false);
         assertEquals("10", device.values.get(Engine.BUCKET + APP));
         assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void memoryActionsDifferByProfile() {
+        assertTrue(!Rules.freesMemory(Rules.ECONOMY));
+        assertTrue(Rules.freesMemory(Rules.BALANCED));
+        assertTrue(Rules.freesAgain(Rules.EXTREME, 400, false, false, 300));
+        assertTrue(!Rules.freesAgain(Rules.EXTREME, 400, false, true, 300));
+        assertTrue(!Rules.freesAgain(Rules.EXTREME, 400, false, false, 60));
+        assertTrue(!Rules.freesAgain(Rules.BALANCED, 400, false, false, 300));
+    }
+
+    @Test
+    public void bucketIsNeverLoosened() {
+        device.values.put(Engine.BUCKET + APP, "40");
+        profile(Rules.BALANCED);
+        assertEquals("40", device.values.get(Engine.BUCKET + APP));
     }
 
     @Test

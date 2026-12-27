@@ -106,7 +106,6 @@ public class MainActivity extends Activity {
         serviceButton = button(root, "", this::toggleService);
         readingState = text(root, "");
         button(root, "Restaurar modificações", this::restoreMenu);
-        button(root, "Partidas e comparação", this::matches);
         button(root, "Diagnóstico rápido", this::diagnose);
         button(root, "Gerar diagnóstico", this::report);
         message = text(root, "");
@@ -141,6 +140,8 @@ public class MainActivity extends Activity {
                 && ShizukuDevice.authorized()) {
             restoreQueued();
         }
+        int pending = state.prefs.getInt("pending_auto", Rules.NONE);
+        if (pending != Rules.NONE && GameWatcher.allowed(this)) enableAuto(pending);
         refresh();
     }
 
@@ -189,25 +190,57 @@ public class MainActivity extends Activity {
     // Perfis
 
     private void explain(int profile) {
+        // Sem apps escolhidos nao ha o que otimizar: oferecer a lista antes.
+        if (state.backgroundApps().isEmpty()) {
+            toast("Escolha quais apps o Neon G34 pode limitar");
+            pickApps(() -> {
+                if (!state.backgroundApps().isEmpty()) explain(profile);
+            });
+            return;
+        }
         String text;
         if (profile == Rules.ECONOMY) {
-            text = "Gastar menos: bloqueia o segundo plano dos apps escolhidos e adia suas tarefas "
-                    + "(faixa \"rare\"). Com Game Mode ligado, pede o modo bateria.";
+            text = "Gastar menos: bloqueia o segundo plano dos apps escolhidos e adia bastante as tarefas "
+                    + "deles. Com Game Mode ligado, pede o modo bateria.";
         } else if (profile == Rules.BALANCED) {
-            text = "Estabilidade: só bloqueia o segundo plano dos apps escolhidos. Não mexe no modo "
-                    + "do jogo nem encerra processos.";
+            text = "Estabilidade: bloqueia o segundo plano, adia moderadamente as tarefas e libera uma vez "
+                    + "a memória em cache dos apps escolhidos.";
         } else {
-            text = "Desempenho sustentável: bloqueia o segundo plano e encerra processos em cache dos apps "
-                    + "escolhidos. Com Game Mode ligado, pede performance, exceto com calor severo.";
+            text = "Desempenho sustentável: bloqueia o segundo plano, adia bastante as tarefas e libera a "
+                    + "memória dos apps escolhidos, repetindo no jogo se a RAM apertar. Com Game Mode ligado, "
+                    + "pede performance, exceto com calor severo.";
         }
         text += "\n\nPrecisa do Shizuku. Apps escolhidos podem atrasar notificações. O ganho não é "
-                + "garantido e depende de quais apps você escolher.";
-        new AlertDialog.Builder(this)
+                + "garantido.";
+        boolean auto = state.prefs.getBoolean("auto", false);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(Rules.name(profile))
                 .setMessage(text)
-                .setPositiveButton("Ativar", (d, w) -> activate(profile))
-                .setNegativeButton("Cancelar", null)
-                .show();
+                .setPositiveButton(auto ? "Usar no jogo" : "Ativar agora", (d, w) -> activate(profile))
+                .setNegativeButton("Cancelar", null);
+        if (!auto) dialog.setNeutralButton("Ao abrir o jogo", (d, w) -> enableAuto(profile));
+        dialog.show();
+    }
+
+    private void enableAuto(int profile) {
+        if (!AppState.supportedModel()) {
+            toast("Este app só altera o Moto G34. Modelo atual: " + Build.MODEL);
+            return;
+        }
+        if (!GameWatcher.allowed(this)) {
+            state.prefs.edit().putInt("pending_auto", profile).apply(); // liga ao voltar com o acesso
+            askUsageAccess();
+            return;
+        }
+        if (state.game().isEmpty()) {
+            toast("Escolha o jogo primeiro");
+            return;
+        }
+        state.prefs.edit().putBoolean("auto", true).putInt("auto_profile", profile).remove("pending_auto").apply();
+        if (state.profile() != Rules.NONE) restoreQueued();
+        if (!MonitorService.running) toggleService();
+        message.setText(Rules.name(profile) + " será aplicado quando o jogo abrir.");
+        refresh();
     }
 
     private void activate(int profile) {
@@ -263,7 +296,8 @@ public class MainActivity extends Activity {
             ApplicationInfo app = info.activityInfo.applicationInfo;
             if (seen.contains(app.packageName) || app.packageName.equals(getPackageName())
                     || app.packageName.equals(ShizukuDevice.SHIZUKU_PACKAGE)
-                    || (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0) {
+                    // Apps pesados pre-instalados pela fabrica tambem podem ser escolhidos.
+                    || ((app.flags & ApplicationInfo.FLAG_SYSTEM) != 0 && !Suggest.heavy(app.packageName))) {
                 continue;
             }
             seen.add(app.packageName);
@@ -289,15 +323,21 @@ public class MainActivity extends Activity {
     }
 
     private void pickApps() {
+        pickApps(null);
+    }
+
+    private void pickApps(Runnable after) {
         List<App> list = new ArrayList<>();
         for (App app : apps()) {
             if (!app.game && !Optimizer.essential(this, app.pkg)) list.add(app);
         }
         Set<String> chosen = state.backgroundApps();
+        boolean first = chosen.isEmpty();
         String[] names = new String[list.size()];
         boolean[] marked = new boolean[list.size()];
         for (int i = 0; i < names.length; i++) {
             names[i] = list.get(i).label;
+            if (first && Suggest.heavy(list.get(i).pkg)) chosen.add(list.get(i).pkg);
             marked[i] = chosen.contains(list.get(i).pkg);
         }
         // Sem setMessage: ele esconderia a lista.
@@ -309,6 +349,7 @@ public class MainActivity extends Activity {
                 .setPositiveButton("Salvar", (d, w) -> {
                     state.prefs.edit().putStringSet("apps", chosen).apply();
                     selectionChanged();
+                    if (after != null) after.run();
                 })
                 .setNegativeButton("Cancelar", null).show();
     }
@@ -372,19 +413,13 @@ public class MainActivity extends Activity {
             refresh();
             return;
         }
-        if (!GameWatcher.allowed(this)) {
-            askUsageAccess();
+        if (state.backgroundApps().isEmpty()) {
+            pickApps(() -> {
+                if (!state.backgroundApps().isEmpty()) toggleAuto();
+            });
             return;
         }
-        if (state.game().isEmpty()) {
-            toast("Escolha o jogo primeiro");
-            return;
-        }
-        int profile = state.profile() == Rules.NONE ? Rules.BALANCED : state.profile();
-        state.prefs.edit().putBoolean("auto", true).putInt("auto_profile", profile).apply();
-        if (state.profile() != Rules.NONE) restoreQueued();
-        if (!MonitorService.running) toggleService();
-        refresh();
+        enableAuto(state.profile() == Rules.NONE ? Rules.BALANCED : state.profile());
     }
 
     private void toggleGameMode() {
@@ -468,19 +503,6 @@ public class MainActivity extends Activity {
             if (state.prefs.getBoolean("auto_applied", false)) restoreQueued();
         }
         serviceState.postDelayed(this::refresh, 500);
-    }
-
-    private void matches() {
-        if (!GameWatcher.allowed(this)) {
-            askUsageAccess();
-            return;
-        }
-        List<Session> sessions = state.sessions();
-        StringBuilder s = new StringBuilder(Session.compare(sessions));
-        s.append("\nPara comparar: com o serviço ativo, jogue 2 partidas sem otimização (automático "
-                + "desligado e tudo restaurado) e 2 com um perfil, todas com mais de 5 minutos.\n");
-        for (Session session : sessions) s.append('\n').append(Report.summary(session));
-        message.setText(s.toString());
     }
 
     private void askUsageAccess() {

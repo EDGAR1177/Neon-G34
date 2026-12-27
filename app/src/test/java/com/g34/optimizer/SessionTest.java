@@ -5,9 +5,6 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.List;
-
 public class SessionTest {
     private static final String GAME = "com.roblox.client";
 
@@ -21,27 +18,20 @@ public class SessionTest {
         return s;
     }
 
-    private static String verdict(Session... sessions) {
-        List<Session> list = new ArrayList<>();
-        for (Session s : sessions) list.add(s);
-        return Session.compare(list).split("\n")[0];
-    }
-
     @Test
-    public void verdictNeedsTwoSimilarMatchesOfEachKind() {
-        assertEquals("DADOS INSUFICIENTES", verdict(match(10, true, 58, 1), match(10, false, 45, 9)));
-        assertEquals("DADOS INSUFICIENTES", verdict(match(10, true, 58, 1), match(10, true, 57, 1),
-                match(30, false, 45, 9), match(30, false, 44, 9)));
-    }
-
-    @Test
-    public void verdictFollowsMeasuredFrames() {
-        assertEquals("MELHORA DETECTADA", verdict(match(10, false, 45, 9), match(10, false, 46, 9),
-                match(10, true, 58, 2), match(10, true, 57, 2)));
-        assertEquals("PIORA DETECTADA", verdict(match(10, false, 58, 2), match(10, false, 57, 2),
-                match(10, true, 45, 9), match(10, true, 46, 9)));
-        assertEquals("SEM DIFERENÇA SIGNIFICATIVA", verdict(match(10, false, 50, 5), match(10, false, 59, 5),
-                match(10, true, 55, 5), match(10, true, 58, 5)));
+    public void conclusionOnlyCountsWhatWasConfirmed() {
+        Session s = match(10, false, 55, 3);
+        s.thermalWorst = 1;
+        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion());
+        s.applied.add("segundo_plano a.b ignore: conferido");
+        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion());
+        s.events.add("x faixa_de_espera a.b SKIPPED: faixa original ja mais restrita (45)");
+        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion());
+        s.events.add("x modo_de_jogo g.h SKIPPED: o jogo nao oferece o modo performance");
+        assertEquals("OTIMIZAÇÕES PARCIALMENTE APLICADAS", s.conclusion());
+        s.thermalWorst = 3;
+        assertEquals("PROTEÇÃO TÉRMICA ATIVADA", s.conclusion());
+        assertEquals("DADOS INSUFICIENTES", Session.begin(GAME, 1, 900, 30f, 0).conclusion());
     }
 
     @Test
@@ -52,6 +42,7 @@ public class SessionTest {
         assertEquals(1, copy.gaps);
         assertEquals(3, copy.thermalWorst);
         assertEquals(s.report(), copy.report());
+        assertTrue(copy.report().contains("CONCLUSÃO: "));
         copy.condition(Rules.BALANCED, true, "a;b");
         assertTrue(copy.mixed);
     }

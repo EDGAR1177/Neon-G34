@@ -16,8 +16,9 @@ import java.util.Locale;
 
 /** Relatorio .txt. "FUNCIONANDO" so com prova obtida neste aparelho. Chamar fora da thread principal. */
 final class Report {
-    private static final String OK = "FUNCIONANDO", FAIL = "FALHOU", PART = "PARCIALMENTE IMPLEMENTADO",
-            NONE = "NÃO IMPLEMENTADO", UNTESTED = "NÃO FOI POSSÍVEL TESTAR";
+    private static final String OK = "APLICADA E VERIFICADA", READ = "IMPLEMENTADA E TESTADA neste aparelho",
+            FAIL = "FALHOU", PART = "PARCIALMENTE IMPLEMENTADA", NONE = "NÃO IMPLEMENTADA",
+            UNTESTED = "DEPENDE DE TESTE NO MOTO G34";
 
     private Report() { }
 
@@ -44,6 +45,14 @@ final class Report {
         line(s, "Aplicativo", version(context));
         line(s, "Data", AppState.time(System.currentTimeMillis()));
 
+        List<Session> sessions = state.sessions();
+        section(s, "ÚLTIMA SESSÃO DE JOGO");
+        if (state.prefs.contains("session_open")) {
+            s.append("Há uma partida ainda aberta: espere 30 s fora do jogo e gere de novo.\n");
+        }
+        s.append(sessions.isEmpty() ? "CONCLUSÃO: DADOS INSUFICIENTES\nNenhuma partida registrada (exige serviço "
+                + "ativo e acesso de uso).\n" : sessions.get(sessions.size() - 1).report());
+
         String raw = "";
         String shellError = "";
         try {
@@ -59,7 +68,7 @@ final class Report {
         String probe;
         try {
             String answer = device.service().getBackground(context.getPackageName());
-            probe = answer.startsWith("0\n") ? OK : FAIL + ": " + answer.replace('\n', ' ');
+            probe = answer.startsWith("0\n") ? READ : FAIL + ": " + answer.replace('\n', ' ');
         } catch (Exception e) {
             probe = FAIL + ": " + e.getMessage();
         }
@@ -81,36 +90,24 @@ final class Report {
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
         line(s, "Modo de jogo do Android", evidence(state, Engine.GAME_MODE));
         line(s, "Restauração", evidence(state, "restore"));
-        line(s, "Faixa de espera (Economia)", evidence(state, Engine.BUCKET));
-        String kill = state.prefs.getString("last_kill", null);
-        line(s, "Encerrar processos em cache (Extreme)", kill == null ? UNTESTED
-                : PART + " (efeito não verificável; " + kill + ")");
+        line(s, "Faixa de espera", evidence(state, Engine.BUCKET));
+        line(s, "Liberar memória (processos em cache)", proof(state, "ok_kill",
+                " " + state.prefs.getString("last_kill", "")));
+        line(s, "Controle direto de CPU/GPU", NONE + " (sem interface suportada sem root)");
         line(s, "Aplicação automática ao abrir o jogo", proof(state, "ok_auto_apply",
                 GameWatcher.allowed(context) ? "" : " (sem acesso de uso)"));
         line(s, "Restauração automática ao sair", proof(state, "ok_auto_restore", ""));
         line(s, "Automático ligado", yes(state.prefs.getBoolean("auto", false)));
         line(s, "Game Mode autorizado", yes(state.prefs.getBoolean("use_game_mode", false)));
         line(s, "Proteção térmica", proof(state, "ok_heat", " (nenhum modo performance precisou ser desfeito)"));
-        List<Session> sessions = state.sessions();
         boolean measured = false;
         for (Session session : sessions) measured |= session.measured();
-        line(s, "Medição de FPS e travamentos", measured ? OK : sessions.isEmpty() ? UNTESTED
+        line(s, "Medição de FPS e travamentos", measured ? READ : sessions.isEmpty() ? UNTESTED
                 : FAIL + ": " + sessions.get(sessions.size() - 1).frameNote);
         line(s, "Registro por partida", sessions.isEmpty() ? UNTESTED
-                + (GameWatcher.allowed(context) ? "" : " (sem acesso de uso)") : OK);
+                + (GameWatcher.allowed(context) ? "" : " (sem acesso de uso)") : READ);
         line(s, "Efeito na bateria e na temperatura", UNTESTED + " (compare em uso real)");
         line(s, "Resolução, DPI, escala e taxa de atualização", "não são alterados por decisão do projeto");
-
-        section(s, "ÚLTIMA PARTIDA");
-        if (state.prefs.contains("session_open")) {
-            s.append("Há uma partida ainda aberta: espere 30 s fora do jogo e gere de novo.\n");
-        }
-        s.append(sessions.isEmpty() ? "nenhuma partida registrada\n"
-                : sessions.get(sessions.size() - 1).report());
-        section(s, "AVALIAÇÃO (com x sem otimização)");
-        s.append(Session.compare(sessions));
-        section(s, "PARTIDAS REGISTRADAS");
-        for (Session session : sessions) s.append(summary(session)).append('\n');
 
         section(s, "AJUSTES ATIVOS");
         if (active.isEmpty()) s.append("nenhum\n");
@@ -121,7 +118,7 @@ final class Report {
             } catch (Exception ex) {
                 now = "ilegível";
             }
-            s.append(now.equals(e.applied) ? "APLICADO E VERIFICADO " : "NÃO CONFERE ");
+            s.append(now.equals(e.applied) ? "APLICADA E VERIFICADA " : "NÃO CONFERE ");
             s.append(e.type).append(' ').append(e.pkg).append(": original ").append(e.original)
                     .append(", aplicado ").append(e.applied).append(", atual ").append(now)
                     .append(", ").append(e.state).append(", ").append(AppState.time(e.time)).append('\n');
@@ -132,17 +129,17 @@ final class Report {
         boolean recent = System.currentTimeMillis() - tick < 150_000;
         line(s, "Estado", MonitorService.running ? "ativo"
                 : state.prefs.getBoolean("service_wanted", false) ? "INTERROMPIDO pelo sistema" : "parado");
-        line(s, "Monitoramento", MonitorService.running && recent ? OK : tick == 0 ? UNTESTED : "parado");
+        line(s, "Monitoramento", MonitorService.running && recent ? READ : tick == 0 ? UNTESTED : "parado");
         line(s, "Última leitura do serviço", tick == 0 ? "nunca" : AppState.time(tick));
         line(s, "Erro", state.prefs.getString("service_error", "nenhum"));
 
         section(s, "MEMÓRIA E TEMPERATURA");
         MonitorService.Reading r = MonitorService.read(context);
-        line(s, "RAM", OK + ": " + r.freeMb + " MB livres de " + r.totalMb + " MB" + (r.lowMemory ? " (baixa)" : ""));
-        line(s, "Temperatura da bateria", Float.isNaN(r.batteryC) ? FAIL : OK + ": " + r.batteryC + " C");
-        line(s, "Estado térmico", OK + ": " + MonitorService.thermalName(r.thermal));
+        line(s, "RAM", READ + ": " + r.freeMb + " MB livres de " + r.totalMb + " MB" + (r.lowMemory ? " (baixa)" : ""));
+        line(s, "Temperatura da bateria", Float.isNaN(r.batteryC) ? FAIL : READ + ": " + r.batteryC + " C");
+        line(s, "Estado térmico", READ + ": " + MonitorService.thermalName(r.thermal));
         float headroom = context.getSystemService(PowerManager.class).getThermalHeadroom(10);
-        line(s, "Folga térmica", Float.isNaN(headroom) ? UNTESTED + " (sem dados agora)" : OK + ": " + headroom);
+        line(s, "Folga térmica", Float.isNaN(headroom) ? UNTESTED + " (sem dados agora)" : READ + ": " + headroom);
 
         section(s, "HISTÓRICO");
         List<String> history = state.historyLines();
@@ -157,12 +154,6 @@ final class Report {
     private static String proof(AppState state, String key, String why) {
         String when = state.prefs.getString(key, null);
         return when != null ? OK + " (confirmado em " + when + ")" : UNTESTED + why;
-    }
-
-    static String summary(Session s) {
-        return AppState.time(s.start) + " | " + s.seconds() / 60 + " min | " + s.label() + " | "
-                + (s.measured() ? String.format(Locale.ROOT, "%.1f FPS, %.1f%% lentos", s.fps(), s.slowPercent())
-                : "FPS não medido") + " | máx. " + Session.degrees(s.tempMax);
     }
 
     private static String evidence(AppState state, String type) {

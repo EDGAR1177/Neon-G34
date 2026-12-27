@@ -76,7 +76,7 @@ public class ShizukuDevice implements Engine.Device {
                 new ComponentName(context.getPackageName(), DiagnosticsUserService.class.getName()))
                 .daemon(false)
                 .processNameSuffix("diag")
-                .version(5), CONNECTION);
+                .version(6), CONNECTION);
         if (!latch.await(10, TimeUnit.SECONDS) || service == null) throw fail("Shizuku nao respondeu");
         return service;
     }
@@ -117,6 +117,10 @@ public class ShizukuDevice implements Engine.Device {
 
     void killCached(String pkg) throws Exception {
         text(service().killCached(pkg));
+    }
+
+    int processes(String pkg) throws Exception {
+        return Integer.parseInt(text(service().countProcesses(pkg)).trim());
     }
 
     void startFrames() throws Exception {

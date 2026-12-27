@@ -16,4 +16,5 @@ interface IDiagnostics {
     String startFrames() = 11;
     String readFrames(String pkg) = 12;
     String stopFrames() = 13;
+    String countProcesses(String pkg) = 14;
 }

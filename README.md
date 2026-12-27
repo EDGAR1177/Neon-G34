@@ -35,3 +35,14 @@ Cada envio para o GitHub roda os testes e gera o artefato NeonG34-apk na aba Act
 
 Testado: lógica (testes em `app/src/test`) e compilação. Não testado no aparelho: comandos via Shizuku,
 leitura de quadros do SurfaceFlinger, aplicação automática e proteção térmica.
+
+## 1.3-beta
+
+- Cada perfil age sobre os apps escolhidos (sugeridos na primeira vez): segundo plano bloqueado e
+  faixa de espera (30 no Equilibrado, 40 em Economia e Extreme).
+- Equilibrado libera a memória em cache uma vez; Extreme repete no jogo quando a RAM aperta. Conferido por
+  contagem de processos.
+- "Ao abrir o jogo" direto no botão do perfil.
+- Diagnóstico da última sessão com conclusão automática. Comparação entre partidas removida.
+
+Sem interface suportada para CPU/GPU sem root: não implementado.

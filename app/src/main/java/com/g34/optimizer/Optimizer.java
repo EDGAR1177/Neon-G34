@@ -5,12 +5,15 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Ativar e restaurar, usado pela tela e pelo servico. Chamar somente em AppState.WORKER. */
@@ -50,24 +53,12 @@ final class Optimizer {
         state.prefs.edit().remove("heat_removed").apply();
 
         String note = "";
-        if (profile == Rules.EXTREME && !apps.isEmpty()) {
-            long before = MonitorService.read(context).freeMb;
-            int accepted = 0;
-            for (String pkg : apps) {
-                try {
-                    device.killCached(pkg);
-                    accepted++;
-                } catch (Exception e) {
-                    state.history("encerrar_cache " + pkg + " falhou: " + e.getMessage());
-                }
-            }
-            String kill = "Processos em cache: " + accepted + " de " + apps.size()
-                    + " pedidos aceitos; RAM livre " + before + " -> " + MonitorService.read(context).freeMb + " MB";
-            state.history(kill);
-            state.prefs.edit().putString("last_kill", AppState.time(System.currentTimeMillis()) + " " + kill).apply();
-            note = kill;
+        if (apps.isEmpty()) state.history("sem ajustes em apps: nenhum app escolhido para limitar");
+        if (Rules.freesMemory(profile) && !apps.isEmpty()) note = freeMemory(context, device, state, apps);
+        if (hot && profile == Rules.EXTREME) {
+            state.history("protecao termica: modo performance SUSPENSO na ativacao");
+            note += "\nAquecimento severo: modo performance nao solicitado.";
         }
-        if (hot && profile == Rules.EXTREME) note += "\nAquecimento severo: modo performance nao solicitado.";
 
         int done = 0, problems = 0;
         for (Engine.Result r : results) {
@@ -84,6 +75,45 @@ final class Optimizer {
                         before == profile ? state.prefs.getInt("previous_profile", Rules.NONE) : before)
                 .putString("profile_result", summary).commit();
         return new Run(results, note);
+    }
+
+    /** "am kill" nos apps escolhidos (so processos em cache), contando antes e depois. */
+    static String freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps) {
+        long before = MonitorService.read(context).freeMb;
+        Map<String, Integer> running = new LinkedHashMap<>();
+        for (String pkg : apps) {
+            try {
+                int count = device.processes(pkg);
+                if (count == 0) continue;
+                device.killCached(pkg);
+                running.put(pkg, count);
+            } catch (Exception e) {
+                state.history("encerrar_cache " + pkg + " FAILED: " + e.getMessage());
+            }
+        }
+        if (!running.isEmpty()) SystemClock.sleep(700);
+        int closed = 0;
+        for (Map.Entry<String, Integer> app : running.entrySet()) {
+            try {
+                int gone = app.getValue() - device.processes(app.getKey());
+                if (gone > 0) {
+                    closed += gone;
+                    state.history("encerrar_cache " + app.getKey() + " ENCERRADO: " + gone + " processo(s)");
+                } else {
+                    state.history("encerrar_cache " + app.getKey() + " MANTIDO: o Android considera em uso");
+                }
+            } catch (Exception e) {
+                state.history("encerrar_cache " + app.getKey() + " FAILED: " + e.getMessage());
+            }
+        }
+        String note = "Memoria: " + closed + " processo(s) em cache encerrado(s); RAM livre " + before
+                + " -> " + MonitorService.read(context).freeMb + " MB";
+        state.history(note);
+        state.prefs.edit().putString("last_kill", AppState.time(System.currentTimeMillis()) + " " + note).apply();
+        if (closed > 0) {
+            state.prefs.edit().putString("ok_kill", AppState.time(System.currentTimeMillis())).apply();
+        }
+        return note;
     }
 
     static Run restoreAll(Context context, boolean force) {

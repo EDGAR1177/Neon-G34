@@ -15,6 +15,7 @@ import android.os.Process;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Detecta o jogo na frente: registra a partida e, se pedido, aplica e restaura o perfil.
@@ -29,7 +30,7 @@ final class GameWatcher {
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastMeasure, lastRestore;
+    private long leftAt, lastMeasure, lastRestore, lastFree;
     private boolean loaded;
     private volatile boolean busy;
     private Session session;
@@ -118,6 +119,7 @@ final class GameWatcher {
                 edit.putString("ok_auto_restore", AppState.time(System.currentTimeMillis()));
             }
             edit.commit();
+            state.addToLastSession(run.results);
             state.history("automatico: jogo fechado, restauracao " + (left ? "INCOMPLETA" : "concluida"));
         });
     }
@@ -142,9 +144,17 @@ final class GameWatcher {
             s.before.add(e.type + " " + e.pkg + ": " + e.original + " -> " + e.applied + " (" + e.state + ")");
         }
         s.charging = plugged();
+        boolean auto = state.prefs.getBoolean("auto", false);
+        s.info.add("Perfil selecionado: " + Rules.name(auto
+                ? state.prefs.getInt("auto_profile", Rules.BALANCED) : state.profile())
+                + (auto ? " (automático)" : " (manual)"));
+        s.info.add("Serviço: ativo");
+        s.info.add("Shizuku: " + (ShizukuDevice.authorized() ? "autorizado" : "indisponível ou sem autorização"));
+        s.info.add("Apps escolhidos para limitar: " + state.backgroundApps().size());
         session = s;
         loaded = false;
-        lastMeasure = now;
+        lastMeasure = now - 40_000; // primeira conferencia cedo, por volta de 30 s
+        lastFree = now;
         state.prefs.edit().remove("session_events").putString("session_open", s.encode()).commit();
         AppState.WORKER.execute(() -> {
             try {
@@ -177,6 +187,17 @@ final class GameWatcher {
             if (pending) s.mixed = true;
         }
         state.prefs.edit().putString("session_open", s.encode()).apply();
+        if (!busy && ShizukuDevice.authorized() && Rules.freesAgain(state.profile(), r.freeMb, r.lowMemory,
+                state.prefs.getBoolean("thermal_hold", false), (now - lastFree) / 1000)) {
+            lastFree = now;
+            submit(() -> {
+                Set<String> apps = state.backgroundApps();
+                apps.removeIf(pkg -> Optimizer.essential(context, pkg) || pkg.equals(state.game()));
+                if (state.profile() == Rules.EXTREME) {
+                    Optimizer.freeMemory(context, new ShizukuDevice(context), state, apps);
+                }
+            });
+        }
         if (now - lastMeasure >= MEASURE_MILLIS) {
             lastMeasure = now;
             AppState.WORKER.execute(() -> measure(s));
@@ -194,7 +215,20 @@ final class GameWatcher {
         } catch (Exception e) {
             note = "leitura falhou: " + e.getMessage();
         }
-        StringBuilder checks = new StringBuilder();
+        List<String> checks = verify(device);
+        long[] found = data;
+        String reason = note;
+        handler.post(() -> {
+            if (session != s) return;
+            s.setFrames(found);
+            s.frameNote = reason;
+            addNew(s, checks);
+        });
+    }
+
+    /** Le de novo cada ajuste registrado e diz se o sistema ainda o mostra. */
+    private List<String> verify(ShizukuDevice device) {
+        List<String> checks = new ArrayList<>();
         for (Engine.Entry e : new Engine(device, state).active()) {
             String result;
             try {
@@ -202,19 +236,13 @@ final class GameWatcher {
             } catch (Exception ex) {
                 result = "ilegível";
             }
-            checks.append(e.type).append(' ').append(e.pkg).append(' ').append(e.applied)
-                    .append(": ").append(result).append('\n');
+            checks.add(e.type + " " + e.pkg + " " + e.applied + ": " + result);
         }
-        long[] found = data;
-        String reason = note;
-        handler.post(() -> {
-            if (session != s) return;
-            s.setFrames(found);
-            s.frameNote = reason;
-            for (String line : checks.toString().split("\n")) {
-                if (!line.isEmpty() && !s.applied.contains(line)) s.applied.add(line);
-            }
-        });
+        return checks;
+    }
+
+    private static void addNew(Session s, List<String> checks) {
+        for (String line : checks) if (!s.applied.contains(line)) s.applied.add(line);
     }
 
     /** stopping = o servico esta parando agora, entao os contadores ainda sao desta partida. */
@@ -243,6 +271,7 @@ final class GameWatcher {
             } catch (Exception e) {
                 state.history("medicao de quadros nao foi desligada: " + e.getMessage());
             }
+            if (read) addNew(s, verify(device));
             state.replaceSession(s);
         });
     }

@@ -109,6 +109,20 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("dumpsys", "SurfaceFlinger", "--timestats", "-disable");
     }
 
+    /** Quantos processos do pacote existem agora (para conferir o "am kill"). */
+    @Override
+    public String countProcesses(String pkg) {
+        check(pkg);
+        String all = run(500_000, "ps", "-A", "-o", "NAME");
+        if (!all.startsWith("0\n")) return all;
+        int count = 0;
+        for (String line : all.split("\n")) {
+            String name = line.trim();
+            if (name.equals(pkg) || name.startsWith(pkg + ":")) count++;
+        }
+        return "0\n" + count;
+    }
+
     private static void check(String pkg) {
         if (!Rules.validPackage(pkg)) throw new IllegalArgumentException("pacote invalido");
     }

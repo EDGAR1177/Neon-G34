@@ -161,6 +161,13 @@ public class Engine {
             return log(c.type, c.pkg, Outcome.CONFLICT, "alterado por fora para " + current + "; mantido");
         }
         String original = previous != null ? previous.original : current;
+        if (c.type.equals(BUCKET) && number(original) > number(c.value)) {
+            if (previous != null) {
+                Result undone = restore(key, false);
+                if (undone.outcome != Outcome.RESTORED) return undone;
+            }
+            return log(c.type, c.pkg, Outcome.SKIPPED, "faixa original ja mais restrita (" + original + ")");
+        }
         if (current.equals(c.value)) {
             if (previous != null) {
                 if (c.value.equals(original)) {
@@ -275,6 +282,14 @@ public class Engine {
     private Result log(String type, String pkg, Outcome outcome, String detail) {
         store.history(type + " " + pkg + " " + outcome + ": " + detail);
         return new Result(type, pkg, outcome, detail);
+    }
+
+    private static int number(String value) {
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return Integer.MAX_VALUE; // desconhecido: nao mexer
+        }
     }
 
     private static String message(Exception e) {
