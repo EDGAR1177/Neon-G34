@@ -150,6 +150,7 @@ public class EngineTest {
         profile(Rules.BALANCED);
         int writes = device.writes;
         engine.discard(APP_KEY);
+        engine.discard(Engine.BUCKET + "|" + APP);
         assertEquals(writes, device.writes);
         assertTrue(engine.active().isEmpty());
     }
