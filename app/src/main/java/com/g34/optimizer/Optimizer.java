@@ -1,5 +1,9 @@
 package com.g34.optimizer;
 
+import android.app.WallpaperInfo;
+import android.app.WallpaperManager;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -9,6 +13,8 @@ import android.os.SystemClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
+
+import androidx.core.app.NotificationManagerCompat;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,7 +41,8 @@ final class Optimizer {
                 >= PowerManager.THERMAL_STATUS_SEVERE;
     }
 
-    static Run activate(Context context, int profile) {
+    /** gameInFront = disparado pelo jogo aberto; so entao o Nao perturbe e pedido. */
+    static Run activate(Context context, int profile, boolean gameInFront) {
         AppState state = new AppState(context);
         if (!AppState.supportedModel()) return new Run(new ArrayList<>(), "Modelo nao suportado: nada alterado.");
         if (!ShizukuDevice.authorized()) return new Run(new ArrayList<>(), "Shizuku indisponivel: nada alterado.");
@@ -48,7 +55,7 @@ final class Optimizer {
         Set<String> apps = state.backgroundApps();
         apps.removeIf(pkg -> essential(context, pkg) || pkg.equals(state.game()));
         List<Engine.Result> results = engine.apply(Rules.changes(profile, state.game(), apps,
-                state.prefs.getBoolean("use_game_mode", false), state.prefs.getBoolean("use_dnd", false), hot));
+                state.prefs.getBoolean("use_game_mode", false), gameInFront && state.prefs.getBoolean("use_dnd", false), hot));
         state.evidence(results);
         state.prefs.edit().remove("heat_removed").apply();
 
@@ -88,12 +95,15 @@ final class Optimizer {
             boolean closeFully, boolean hot) {
         long before = MonitorService.read(context).freeMb;
         Map<String, Integer> running = new LinkedHashMap<>();
+        List<String> forced = new ArrayList<>();
         for (String pkg : apps) {
             try {
                 int count = device.processes(pkg);
                 if (count == 0) continue;
-                if (closeFully) device.forceStop(pkg);
+                boolean force = closeFully && !hasSystemRole(context, pkg);
+                if (force) device.forceStop(pkg);
                 else device.killCached(pkg);
+                if (force) forced.add(pkg);
                 running.put(pkg, count);
             } catch (Exception e) {
                 state.history("encerrar " + pkg + " FAILED: " + e.getMessage());
@@ -108,12 +118,12 @@ final class Optimizer {
                 if (app.getValue() > left) {
                     closed += app.getValue() - left;
                     state.history("encerrar " + pkg + " ENCERRADO: " + (app.getValue() - left) + " processo(s)"
-                            + (closeFully ? " (fechado totalmente)" : ""));
+                            + (forced.contains(pkg) ? " (fechado totalmente)" : ""));
                 }
                 // Compactar gasta CPU: nao com aquecimento severo.
                 if (left > 0 && !hot) {
                     long[] r = device.compact(pkg);
-                    if (r[1] > r[2]) {
+                    if (r[1] - r[2] >= 5 * 1024) { // menos de 5 MB e oscilacao normal
                         compacted++;
                         state.history("compactar " + pkg + " COMPACTADO: " + r[1] / 1024 + " -> "
                                 + r[2] / 1024 + " MB em RAM");
@@ -133,6 +143,25 @@ final class Optimizer {
         if (closed > 0) state.prefs.edit().putString("ok_kill", when).apply();
         if (compacted > 0) state.prefs.edit().putString("ok_compact", when).apply();
         return note;
+    }
+
+    /**
+     * Acessibilidade, leitor de notificacoes, administrador, VPN ou papel de parede: "force-stop" desligaria
+     * algo que a restauracao nao refaz.
+     */
+    private static boolean hasSystemRole(Context context, String pkg) {
+        String accessibility = Settings.Secure.getString(context.getContentResolver(),
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        if (accessibility != null && accessibility.contains(pkg + "/")) return true;
+        if (NotificationManagerCompat.getEnabledListenerPackages(context).contains(pkg)) return true;
+        List<ComponentName> admins = context.getSystemService(DevicePolicyManager.class).getActiveAdmins();
+        if (admins != null) {
+            for (ComponentName admin : admins) if (admin.getPackageName().equals(pkg)) return true;
+        }
+        if (!context.getPackageManager().queryIntentServices(
+                new Intent("android.net.VpnService").setPackage(pkg), 0).isEmpty()) return true;
+        WallpaperInfo wallpaper = WallpaperManager.getInstance(context).getWallpaperInfo();
+        return wallpaper != null && wallpaper.getPackageName().equals(pkg);
     }
 
     static Run restoreAll(Context context, boolean force) {

@@ -50,7 +50,12 @@ final class GameWatcher {
     }
 
     void check() {
-        if (!allowed(context)) return;
+        if (!allowed(context)) {
+            // Sem o acesso nao da para saber quando o jogo fecha: desfazer agora.
+            if (session != null) finish(session.lastSample, false);
+            autoRestore();
+            return;
+        }
         long now = System.currentTimeMillis();
         UsageEvents events = context.getSystemService(UsageStatsManager.class).queryEvents(lastQuery, now);
         UsageEvents.Event event = new UsageEvents.Event();
@@ -92,7 +97,7 @@ final class GameWatcher {
         submit(() -> {
             // O usuario pode ter desligado o automatico enquanto este pedido esperava.
             if (!state.prefs.getBoolean("auto", false)) return;
-            Optimizer.Run run = Optimizer.activate(context, state.prefs.getInt("auto_profile", Rules.BALANCED));
+            Optimizer.Run run = Optimizer.activate(context, state.prefs.getInt("auto_profile", Rules.BALANCED), true);
             if (has(run, Engine.Outcome.APPLIED)) {
                 state.prefs.edit().putString("ok_auto_apply", AppState.time(System.currentTimeMillis())).apply();
             }

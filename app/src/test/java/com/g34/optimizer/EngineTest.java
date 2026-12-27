@@ -107,7 +107,8 @@ public class EngineTest {
     public void ignoredWriteIsNotRecordedAsApplied() {
         device.ignoreWrites = true;
         List<Engine.Result> results = engine.apply(Rules.changes(Rules.BALANCED, null, Arrays.asList(APP), true, false, false));
-        assertEquals(Engine.Outcome.FAILED, results.get(0).outcome);
+        assertEquals(Engine.Outcome.SKIPPED, results.get(0).outcome); // faixa: o sistema nao mudou
+        assertEquals(Engine.Outcome.FAILED, results.get(1).outcome);
         assertTrue(engine.active().isEmpty());
     }
 

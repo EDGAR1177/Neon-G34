@@ -50,9 +50,9 @@ public class MainActivity extends Activity {
     private final Button[] profileButtons = new Button[4];
     private boolean busy;
 
-    private final Shizuku.OnBinderReceivedListener onBinder = this::refresh;
+    private final Shizuku.OnBinderReceivedListener onBinder = this::shizukuReady;
     private final Shizuku.OnBinderDeadListener onDead = this::refresh;
-    private final Shizuku.OnRequestPermissionResultListener onPermission = (code, result) -> refresh();
+    private final Shizuku.OnRequestPermissionResultListener onPermission = (code, result) -> shizukuReady();
 
     private static class App {
         final String label, pkg;
@@ -95,7 +95,7 @@ public class MainActivity extends Activity {
         autoButton = button(root, "", this::toggleAuto);
         modeButton = button(root, "", this::toggleGameMode);
         dndButton = button(root, "", () -> toggleOption("use_dnd", "Não perturbe nos jogos",
-                "Equilibrado e Extreme ligam o Não perturbe para nenhum aviso aparecer sobre o jogo. Os avisos "
+                "Só no modo \"Ao abrir o jogo\": Equilibrado e Extreme ligam o Não perturbe para nenhum aviso aparecer sobre o jogo. Os avisos "
                         + "continuam chegando na barra. Volta ao normal ao restaurar."));
         closeButton = button(root, "", () -> toggleOption("close_fully", "Fechar totalmente no Extreme",
                 "Os apps escolhidos são fechados de vez, liberando mais memória. Eles NÃO mandam avisos até "
@@ -141,11 +141,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // Aplicado pelo automatico, mas sem servico (ex.: aparelho reiniciado): restaurar agora.
-        if (!MonitorService.running && state.prefs.getBoolean("auto_applied", false)
-                && ShizukuDevice.authorized()) {
-            restoreQueued();
-        }
+        restoreOrphan();
         int pending = state.prefs.getInt("pending_auto", Rules.NONE);
         if (pending != Rules.NONE && GameWatcher.allowed(this)) enableAuto(pending);
         refresh();
@@ -186,6 +182,19 @@ public class MainActivity extends Activity {
                 : interrupted ? "interrompido pelo sistema" : "parado"));
         serviceButton.setText(MonitorService.running ? "Parar serviço" : "Iniciar serviço");
         readingState.setText(MonitorService.read(this).summary());
+    }
+
+    private void shizukuReady() {
+        restoreOrphan();
+        refresh();
+    }
+
+    /** Aplicado pelo automatico, mas sem servico (ex.: aparelho reiniciado): restaurar agora. */
+    private void restoreOrphan() {
+        if (!MonitorService.running && state.prefs.getBoolean("auto_applied", false)
+                && ShizukuDevice.authorized()) {
+            restoreQueued();
+        }
     }
 
     private void askPermission() {
@@ -269,7 +278,7 @@ public class MainActivity extends Activity {
             return;
         }
         work("Aplicando " + Rules.name(profile) + "...", () -> {
-            Optimizer.Run run = Optimizer.activate(this, profile);
+            Optimizer.Run run = Optimizer.activate(this, profile, false);
             return Rules.name(profile) + "\n" + run.note + details(run.results);
         });
     }
@@ -372,7 +381,16 @@ public class MainActivity extends Activity {
         if (state.prefs.getBoolean("auto", false) && state.prefs.getBoolean("auto_applied", false)) {
             restoreQueued(); // o novo ajuste vale na proxima abertura do jogo
         }
-        if (state.profile() != Rules.NONE) activate(state.profile());
+        reapply();
+    }
+
+    /** Vai direto para a fila: uma mudanca de selecao nao pode ser descartada por "aguarde". */
+    private void reapply() {
+        if (state.prefs.getBoolean("auto", false) || !ShizukuDevice.authorized()) return;
+        AppState.WORKER.execute(() -> {
+            if (state.profile() != Rules.NONE) Optimizer.activate(this, state.profile(), false);
+            runOnUiThread(this::refresh);
+        });
     }
 
     private String label(String pkg) {

@@ -166,7 +166,19 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
             Thread.currentThread().interrupt();
         }
         List<String[]> after = processes(pkg);
-        return "0\n" + done + " " + total(before) + " " + total(after == null ? before : after);
+        if (after == null) return "1\nnao foi possivel conferir";
+        // So os processos que existem antes e depois: um que saiu nao conta como compactado.
+        long was = 0, now = 0;
+        for (String[] a : before) {
+            for (String[] b : after) {
+                if (a[0].equals(b[0]) && a[1].matches("\\d+") && b[1].matches("\\d+")) {
+                    was += Long.parseLong(a[1]);
+                    now += Long.parseLong(b[1]);
+                    break;
+                }
+            }
+        }
+        return "0\n" + done + " " + was + " " + now;
     }
 
     @Override
@@ -185,14 +197,6 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
             if (p.length == 2 && (p[0].equals(pkg) || p[0].startsWith(pkg + ":"))) found.add(p);
         }
         return found;
-    }
-
-    private static long total(List<String[]> processes) {
-        long sum = 0;
-        for (String[] p : processes) {
-            if (p[1].matches("\\d+")) sum += Long.parseLong(p[1]);
-        }
-        return sum;
     }
 
     private static void checkOp(String op) {
