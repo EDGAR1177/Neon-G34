@@ -244,6 +244,7 @@ public class MainActivity extends Activity {
     }
 
     private void activate(int profile) {
+        state.prefs.edit().remove("pending_auto").apply();
         if (!AppState.supportedModel()) {
             toast("Este app só altera o Moto G34. Modelo atual: " + Build.MODEL);
             return;

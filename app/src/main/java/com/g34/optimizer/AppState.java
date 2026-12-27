@@ -62,7 +62,7 @@ public class AppState implements Engine.Store {
         synchronized (AppState.class) {
             String entry = time(System.currentTimeMillis()) + " " + line.replace('\n', ' ');
             append("history", entry, HISTORY_LIMIT);
-            if (prefs.contains("session_open")) append("session_events", entry, 40);
+            if (prefs.contains("session_open")) append("session_events", entry, 150);
         }
     }
 
@@ -104,7 +104,8 @@ public class AppState implements Engine.Store {
     void addToLastSession(List<Engine.Result> results) {
         synchronized (AppState.class) {
             List<Session> list = sessions();
-            if (list.isEmpty()) return;
+            // Restauracao muito depois (ex.: nova tentativa) nao pertence a essa partida.
+            if (list.isEmpty() || System.currentTimeMillis() - list.get(list.size() - 1).end > 600_000) return;
             for (Engine.Result r : results) {
                 list.get(list.size() - 1).events.add(time(System.currentTimeMillis()) + " " + r.type + " "
                         + r.pkg + " " + r.outcome + ": " + r.detail);

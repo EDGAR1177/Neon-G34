@@ -50,7 +50,7 @@ public class MonitorService extends Service {
         boolean hold = state.prefs.getBoolean("thermal_hold", false);
         if (status >= PowerManager.THERMAL_STATUS_SEVERE && !hold) {
             state.prefs.edit().putBoolean("thermal_hold", true).commit();
-            state.history("protecao termica: aquecimento severo; ajustes de desempenho suspensos");
+            state.history("protecao termica: aquecimento severo; novos pedidos de desempenho bloqueados");
             AppState.WORKER.execute(() -> {
                 Engine engine = new Engine(new ShizukuDevice(this), state);
                 for (Engine.Entry e : engine.active()) {
