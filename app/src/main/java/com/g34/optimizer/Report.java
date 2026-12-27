@@ -85,14 +85,12 @@ final class Report {
         String kill = state.prefs.getString("last_kill", null);
         line(s, "Encerrar processos em cache (Extreme)", kill == null ? UNTESTED
                 : PART + " (efeito não verificável; " + kill + ")");
-        boolean ran = false;
-        for (String item : state.historyLines()) if (item.contains("automatico:")) ran = true;
-        line(s, "Aplicação automática ao abrir o jogo", ran ? OK : UNTESTED
-                + (GameWatcher.allowed(context) ? "" : " (sem acesso de uso)"));
+        line(s, "Aplicação automática ao abrir o jogo", proof(state, "ok_auto_apply",
+                GameWatcher.allowed(context) ? "" : " (sem acesso de uso)"));
+        line(s, "Restauração automática ao sair", proof(state, "ok_auto_restore", ""));
         line(s, "Automático ligado", yes(state.prefs.getBoolean("auto", false)));
         line(s, "Game Mode autorizado", yes(state.prefs.getBoolean("use_game_mode", false)));
-        line(s, "Proteção térmica", state.historyLines().toString().contains("protecao termica")
-                ? OK + " (ver histórico)" : UNTESTED + " (sem aquecimento severo desde a instalação)");
+        line(s, "Proteção térmica", proof(state, "ok_heat", " (nenhum modo performance precisou ser desfeito)"));
         List<Session> sessions = state.sessions();
         boolean measured = false;
         for (Session session : sessions) measured |= session.measured();
@@ -154,6 +152,11 @@ final class Report {
         section(s, "RESPOSTAS DO SISTEMA (para análise)");
         s.append(raw.isEmpty() ? "indisponíveis: " + shellError + "\n" : raw);
         return s.toString();
+    }
+
+    private static String proof(AppState state, String key, String why) {
+        String when = state.prefs.getString(key, null);
+        return when != null ? OK + " (confirmado em " + when + ")" : UNTESTED + why;
     }
 
     static String summary(Session s) {

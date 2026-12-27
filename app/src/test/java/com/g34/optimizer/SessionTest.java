@@ -16,7 +16,7 @@ public class SessionTest {
         long start = 1_000_000;
         Session s = Session.begin(GAME, start, 900, 35f, 0);
         for (int t = 15; t <= minutes * 60; t += 15) s.sample(start + t * 1000L, 800, 38f, 1);
-        s.condition(optimized ? Rules.BALANCED : Rules.NONE, optimized);
+        s.condition(optimized ? Rules.BALANCED : Rules.NONE, optimized, optimized ? "a" : "");
         s.setFrames(new long[]{fps * 100L, 100_000, slow * (long) fps, 0});
         return s;
     }
@@ -52,8 +52,16 @@ public class SessionTest {
         assertEquals(1, copy.gaps);
         assertEquals(3, copy.thermalWorst);
         assertEquals(s.report(), copy.report());
-        copy.condition(Rules.NONE, false);
+        copy.condition(Rules.BALANCED, true, "a;b");
         assertTrue(copy.mixed);
+    }
+
+    @Test
+    public void sumsTheSameLayerSplitInBlocks() {
+        String block = "layerName = SurfaceView[" + GAME + "]#%d\npresent2present histogram is as below:\n40ms=10\n";
+        long[] r = FrameStats.parse(FrameStats.filter(String.format(block, 1) + String.format(block, 2), GAME));
+        assertEquals(20, r[0]);
+        assertEquals(800, r[1]);
     }
 
     @Test
@@ -63,7 +71,7 @@ public class SessionTest {
                 + "present2present histogram is as below:\n16ms=90 33ms=8 150ms=2 1000ms=4\naverage = 20ms\n";
         long[] r = FrameStats.parse(FrameStats.filter(dump, GAME));
         assertEquals(100, r[0]);
-        assertEquals(90 * 16 + 8 * 33 + 2 * 150, r[1]);
+        assertEquals(90 * 16 + 8 * 33 + 2 * 150 + 49, r[1]);
         assertEquals(10, r[2]);
         assertEquals(2, r[3]);
         assertEquals(null, FrameStats.parse("formato desconhecido"));

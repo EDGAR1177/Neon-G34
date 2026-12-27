@@ -6,24 +6,31 @@ import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.Process;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * Detecta o jogo na frente: registra a partida e, se pedido, aplica e restaura o perfil.
  * check() roda sempre na thread do servico, a unica que mexe na partida aberta.
  */
 final class GameWatcher {
-    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000, MEASURE_MILLIS = 60_000;
+    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000, MEASURE_MILLIS = 60_000,
+            RETRY_MILLIS = 300_000;
 
     private final Context context;
     private final AppState state;
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastMeasure;
+    private long leftAt, lastMeasure, lastRestore;
+    private boolean loaded;
     private volatile boolean busy;
     private Session session;
 
@@ -32,6 +39,7 @@ final class GameWatcher {
         this.state = state;
         this.handler = handler;
         session = Session.decode(state.prefs.getString("session_open", ""));
+        loaded = session != null;
     }
 
     static boolean allowed(Context context) {
@@ -56,7 +64,7 @@ final class GameWatcher {
         // Registro antigo demais (servico morto): fecha como interrompido.
         if (session != null && (now - session.lastSample > 600_000 || !session.game.equals(state.game()))) {
             session.interrupted = true;
-            finish(session.lastSample);
+            finish(session.lastSample, false);
         }
         if (inGame) {
             leftAt = 0;
@@ -67,33 +75,64 @@ final class GameWatcher {
             if (leftAt == 0) {
                 leftAt = now;
             } else if (now - leftAt >= LEAVE_MILLIS) {
-                if (session != null) finish(leftAt);
+                if (session != null) finish(leftAt, false);
                 autoRestore();
             }
         }
     }
 
     private void autoApply() {
-        if (busy || !state.prefs.getBoolean("auto", false) || state.prefs.getBoolean("auto_applied", false)
-                || !ShizukuDevice.authorized()) {
+        boolean done = state.prefs.getBoolean("auto_applied", false)
+                && !state.prefs.getBoolean("restore_pending", false);
+        if (busy || !state.prefs.getBoolean("auto", false) || done || !ShizukuDevice.authorized()) {
             return;
         }
-        state.prefs.edit().putBoolean("auto_applied", true).apply();
+        state.prefs.edit().putBoolean("auto_applied", true).remove("restore_pending").apply();
         submit(() -> {
             // O usuario pode ter desligado o automatico enquanto este pedido esperava.
             if (!state.prefs.getBoolean("auto", false)) return;
-            Optimizer.activate(context, state.prefs.getInt("auto_profile", Rules.BALANCED));
-            state.history("automatico: jogo aberto, perfil aplicado");
+            Optimizer.Run run = Optimizer.activate(context, state.prefs.getInt("auto_profile", Rules.BALANCED));
+            if (has(run, Engine.Outcome.APPLIED)) {
+                state.prefs.edit().putString("ok_auto_apply", AppState.time(System.currentTimeMillis())).apply();
+            }
+            state.history("automatico: jogo aberto, perfil solicitado");
         });
     }
 
     private void autoRestore() {
-        if (busy || !state.prefs.getBoolean("auto_applied", false) || !ShizukuDevice.authorized()) return;
+        long now = System.currentTimeMillis();
+        boolean retry = state.prefs.getBoolean("restore_pending", false);
+        if (busy || !state.prefs.getBoolean("auto_applied", false) || !ShizukuDevice.authorized()
+                || (retry && now - lastRestore < RETRY_MILLIS)) {
+            return;
+        }
+        lastRestore = now;
         submit(() -> {
-            Optimizer.restoreAll(context, false);
-            state.prefs.edit().putBoolean("auto_applied", false).commit();
-            state.history("automatico: jogo fechado, restauracao executada");
+            Optimizer.Run run = Optimizer.restoreAll(context, false);
+            // Conflito (alterado por fora) espera o usuario; falha e tentada de novo.
+            boolean failed = has(run, Engine.Outcome.FAILED);
+            boolean left = !new Engine(new ShizukuDevice(context), state).active().isEmpty();
+            SharedPreferences.Editor edit = state.prefs.edit();
+            edit.putBoolean("auto_applied", failed).putBoolean("restore_pending", failed);
+            if (!left && has(run, Engine.Outcome.RESTORED)) {
+                edit.putString("ok_auto_restore", AppState.time(System.currentTimeMillis()));
+            }
+            edit.commit();
+            state.history("automatico: jogo fechado, restauracao " + (left ? "INCOMPLETA" : "concluida"));
         });
+    }
+
+    private static boolean has(Optimizer.Run run, Engine.Outcome outcome) {
+        for (Engine.Result r : run.results) if (r.outcome == outcome) return true;
+        return false;
+    }
+
+    /** Servico parando: fecha a partida aberta com o que foi medido ate aqui. */
+    void stop() {
+        if (session != null) {
+            session.interrupted = true;
+            finish(session.lastSample, true);
+        }
     }
 
     private void begin(long now) {
@@ -104,6 +143,7 @@ final class GameWatcher {
         }
         s.charging = plugged();
         session = s;
+        loaded = false;
         lastMeasure = now;
         state.prefs.edit().remove("session_events").putString("session_open", s.encode()).commit();
         AppState.WORKER.execute(() -> {
@@ -122,10 +162,19 @@ final class GameWatcher {
         Session s = session;
         MonitorService.Reading r = MonitorService.read(context);
         s.sample(now, r.freeMb, r.batteryC, r.thermal);
+        loaded = false;
         if (plugged()) s.charging = true;
         if (!busy && s.seconds() >= 30) {
-            boolean changed = !new Engine(new ShizukuDevice(context), state).active().isEmpty();
-            s.condition(changed ? state.profile() : Rules.NONE, changed);
+            List<String> applied = new ArrayList<>();
+            boolean pending = false;
+            for (Engine.Entry e : new Engine(new ShizukuDevice(context), state).active()) {
+                if (e.state.equals("APLICADO")) applied.add(e.key() + "=" + e.applied);
+                else pending = true;
+            }
+            Collections.sort(applied);
+            boolean changed = !applied.isEmpty();
+            s.condition(changed ? state.profile() : Rules.NONE, changed, String.join(";", applied));
+            if (pending) s.mixed = true;
         }
         state.prefs.edit().putString("session_open", s.encode()).apply();
         if (now - lastMeasure >= MEASURE_MILLIS) {
@@ -168,8 +217,12 @@ final class GameWatcher {
         });
     }
 
-    private void finish(long end) {
+    /** stopping = o servico esta parando agora, entao os contadores ainda sao desta partida. */
+    private void finish(long end, boolean stopping) {
         Session s = session;
+        // Recuperada do disco sem nova leitura: os contadores podem ser de outra coisa.
+        if (loaded) s.interrupted = true;
+        boolean read = stopping || !s.interrupted;
         session = null;
         s.end = Math.max(s.start, Math.min(end, s.lastSample + SAMPLE_MILLIS));
         String events = state.prefs.getString("session_events", "");
@@ -178,7 +231,7 @@ final class GameWatcher {
         state.prefs.edit().remove("session_open").remove("session_events").commit();
         AppState.WORKER.execute(() -> {
             ShizukuDevice device = new ShizukuDevice(context);
-            try {
+            if (read) try {
                 long[] data = FrameStats.parse(device.frames(s.game));
                 s.setFrames(data);
                 if (data == null && s.frames == 0) s.frameNote = "o Android não informou quadros deste jogo";

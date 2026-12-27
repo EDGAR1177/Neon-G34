@@ -1,4 +1,4 @@
-# Neon G34 (G34 Optimizer) 1.0-beta
+# Neon G34 (G34 Optimizer) 1.2-beta
 
 Para Moto G34 5G, com Shizuku. Nao altera resolucao, DPI, escala, taxa de atualizacao nem CPU/GPU.
 
@@ -23,3 +23,15 @@ Cada envio para o GitHub roda os testes e gera o artefato NeonG34-apk na aba Act
 - Nao aplica o perfil sozinho quando o jogo abre.
 - Nao mede FPS.
 - O Android pode interromper o servico.
+
+## 1.2-beta
+
+- Aplicar o perfil ao abrir o jogo e restaurar ao sair (exige acesso de uso e o serviço ativo).
+- Calor severo desfaz o modo performance.
+- Economia também adia tarefas dos apps escolhidos; Extreme encerra os processos em cache deles.
+- Game Mode do Android é opcional e começa desligado.
+- Registro por partida: RAM, temperatura, estado térmico, ajustes, falhas e FPS aproximado.
+- Comparação com x sem otimização: só conclui com 2 partidas semelhantes de cada, com 5 minutos ou mais.
+
+Testado: lógica (testes em `app/src/test`) e compilação. Não testado no aparelho: comandos via Shizuku,
+leitura de quadros do SurfaceFlinger, aplicação automática e proteção térmica.

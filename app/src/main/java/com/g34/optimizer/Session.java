@@ -12,7 +12,7 @@ final class Session {
     static final int MIN_SECONDS = 300, MIN_FRAMES = 600, MIN_PER_SIDE = 2;
     private static final int TIMELINE_LIMIT = 120;
 
-    String game = "", frameNote = "nenhuma leitura de quadros";
+    String game = "", frameNote = "nenhuma leitura de quadros", signature = "";
     long start, end, lastSample;
     int profile = -1;
     boolean optimized, mixed, charging, interrupted;
@@ -55,11 +55,13 @@ final class Session {
     }
 
     /** Condicao de otimizacao; se mudar no meio, a partida nao serve para comparar. */
-    void condition(int profileNow, boolean optimizedNow) {
+    void condition(int profileNow, boolean optimizedNow, String signatureNow) {
         if (profile == -1) {
             profile = profileNow;
             optimized = optimizedNow;
-        } else if (optimized != optimizedNow || (optimizedNow && profile != profileNow)) {
+            signature = signatureNow;
+        } else if (optimized != optimizedNow || !signature.equals(signatureNow)
+                || (optimizedNow && profile != profileNow)) {
             mixed = true;
         }
     }
@@ -108,6 +110,7 @@ final class Session {
                 .append(',').append(thermalStart).append(',').append(thermalWorst).append(',').append(samples)
                 .append(',').append(gaps).append(',').append(gapSeconds).append(',').append(frames)
                 .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes);
+        s.append("\ns=").append(signature);
         for (String x : before) s.append("\nb=").append(x.replace('\n', ' '));
         for (String x : applied) s.append("\na=").append(x.replace('\n', ' '));
         for (String x : events) s.append("\ne=").append(x.replace('\n', ' '));
@@ -124,6 +127,7 @@ final class Session {
                 char key = line.charAt(0);
                 if (key == 'g') s.game = x;
                 else if (key == 'n') s.frameNote = x;
+                else if (key == 's') s.signature = x;
                 else if (key == 'b') s.before.add(x);
                 else if (key == 'a') s.applied.add(x);
                 else if (key == 'e') s.events.add(x);
@@ -212,7 +216,7 @@ final class Session {
                 .append("\nPior estado térmico: ").append(thermal(thermalWorst))
                 .append("\nCarregando durante a partida: ").append(charging ? "sim" : "não");
         if (measured()) {
-            s.append(String.format(Locale.ROOT, "%nFPS médio medido: %.1f (%d quadros)", fps(), frames))
+            s.append(String.format(Locale.ROOT, "%nFPS médio aproximado (contador do Android): %.1f (%d quadros)", fps(), frames))
                     .append(String.format(Locale.ROOT, "%nQuadros lentos (25 ms ou mais): %.1f%%", slowPercent()))
                     .append("\nTravadas (100 ms ou mais): ").append(freezes);
         } else {
@@ -222,7 +226,7 @@ final class Session {
     }
 
     private static boolean usable(Session s) {
-        return !s.mixed && s.profile != -1 && s.measured() && s.seconds() >= MIN_SECONDS
+        return !s.mixed && !s.interrupted && s.profile != -1 && s.measured() && s.seconds() >= MIN_SECONDS
                 && s.gapSeconds * 10 <= s.seconds();
     }
 

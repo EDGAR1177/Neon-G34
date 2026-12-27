@@ -55,19 +55,29 @@ public class MonitorService extends Service {
                 Engine engine = new Engine(new ShizukuDevice(this), state);
                 for (Engine.Entry e : engine.active()) {
                     if (e.type.equals(Engine.GAME_MODE) && e.applied.equals("performance")) {
-                        state.evidence(java.util.Collections.singletonList(engine.restore(e.key(), false)));
-                        state.prefs.edit().putBoolean("heat_removed", true).commit();
+                        Engine.Result result = engine.restore(e.key(), false);
+                        state.evidence(java.util.Collections.singletonList(result));
+                        if (result.outcome == Engine.Outcome.RESTORED) {
+                            state.prefs.edit().putBoolean("heat_removed", true)
+                                    .putString("ok_heat", AppState.time(System.currentTimeMillis())).commit();
+                        }
                     }
                 }
             });
         } else if (status <= PowerManager.THERMAL_STATUS_LIGHT && hold) {
             state.prefs.edit().putBoolean("thermal_hold", false).commit();
             state.history("protecao termica: temperatura voltou ao normal");
-            // So reaplica o que o proprio calor desfez.
-            if (state.profile() == Rules.EXTREME && state.prefs.getBoolean("heat_removed", false)) {
-                state.prefs.edit().remove("heat_removed").apply();
-                AppState.WORKER.execute(() -> Optimizer.activate(this, Rules.EXTREME));
-            }
+            // Devolve so o modo que o proprio calor desfez, conferindo dentro da fila.
+            AppState.WORKER.execute(() -> {
+                if (state.profile() != Rules.EXTREME || !state.prefs.getBoolean("heat_removed", false)
+                        || !state.prefs.getBoolean("use_game_mode", false)) {
+                    return;
+                }
+                state.prefs.edit().remove("heat_removed").commit();
+                Engine engine = new Engine(new ShizukuDevice(this), state);
+                state.evidence(java.util.Collections.singletonList(
+                        engine.add(new Engine.Change(Engine.GAME_MODE, state.game(), "performance"))));
+            });
         }
     }
 
@@ -184,7 +194,10 @@ public class MonitorService extends Service {
         if (thermalListener != null) {
             getSystemService(PowerManager.class).removeThermalStatusListener(thermalListener);
         }
-        if (thread != null) thread.quitSafely();
+        if (thread != null) {
+            handler.post(watcher::stop);
+            thread.quitSafely();
+        }
         super.onDestroy();
     }
 

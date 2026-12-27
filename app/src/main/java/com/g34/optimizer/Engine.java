@@ -212,6 +212,11 @@ public class Engine {
         return log(c.type, c.pkg, Outcome.FAILED, failure);
     }
 
+    /** Um ajuste isolado, sem mexer nos demais. */
+    public Result add(Change change) {
+        return applyOne(change);
+    }
+
     /** force = restaurar mesmo que outra fonte tenha mudado o valor (so a pedido do usuario). */
     public Result restore(String key, boolean force) {
         Map<String, Entry> map = load();

@@ -47,6 +47,7 @@ final class Optimizer {
         List<Engine.Result> results = engine.apply(Rules.changes(profile, state.game(), apps,
                 state.prefs.getBoolean("use_game_mode", false), hot));
         state.evidence(results);
+        state.prefs.edit().remove("heat_removed").apply();
 
         String note = "";
         if (profile == Rules.EXTREME && !apps.isEmpty()) {
@@ -90,6 +91,7 @@ final class Optimizer {
         Engine engine = new Engine(new ShizukuDevice(context), state);
         List<Engine.Result> results = engine.restoreAll(force);
         state.evidence(results);
+        state.prefs.edit().remove("heat_removed").apply();
         if (engine.active().isEmpty()) {
             state.prefs.edit().putInt("active_profile", Rules.NONE).putBoolean("auto_applied", false).commit();
         } else {

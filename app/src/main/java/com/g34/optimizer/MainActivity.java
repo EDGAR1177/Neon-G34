@@ -318,6 +318,9 @@ public class MainActivity extends Activity {
             state.prefs.edit().putString("profile_result", "Seleção alterada, ainda não aplicada").apply();
         }
         refresh();
+        if (state.prefs.getBoolean("auto", false) && state.prefs.getBoolean("auto_applied", false)) {
+            restoreQueued(); // o novo ajuste vale na proxima abertura do jogo
+        }
         if (state.profile() != Rules.NONE) activate(state.profile());
     }
 
@@ -379,7 +382,7 @@ public class MainActivity extends Activity {
         }
         int profile = state.profile() == Rules.NONE ? Rules.BALANCED : state.profile();
         state.prefs.edit().putBoolean("auto", true).putInt("auto_profile", profile).apply();
-        if (state.profile() != Rules.NONE) restoreAll(false);
+        if (state.profile() != Rules.NONE) restoreQueued();
         if (!MonitorService.running) toggleService();
         refresh();
     }
@@ -444,6 +447,7 @@ public class MainActivity extends Activity {
         work("Restaurando...", () -> {
             List<Engine.Result> results = Collections.singletonList(engine.restore(key, force));
             state.evidence(results);
+            state.prefs.edit().remove("heat_removed").apply();
             if (engine.active().isEmpty()) state.prefs.edit().putInt("active_profile", Rules.NONE).commit();
             else state.prefs.edit().putString("profile_result", "Alterado por restauração individual").commit();
             return details(results);
