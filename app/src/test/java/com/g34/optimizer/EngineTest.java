@@ -114,9 +114,9 @@ public class EngineTest {
     @Test
     public void externalChangeIsNotOverwrittenUnlessForced() {
         profile(Rules.BALANCED);
-        device.values.put(Engine.BACKGROUND + APP, "allow");
+        device.values.put(Engine.BACKGROUND + APP, "deny");
         assertEquals(Engine.Outcome.CONFLICT, engine.restore(APP_KEY, false).outcome);
-        assertEquals("allow", app());
+        assertEquals("deny", app());
         assertEquals(Engine.Outcome.RESTORED, engine.restore(APP_KEY, true).outcome);
         assertEquals("allow", app());
     }
