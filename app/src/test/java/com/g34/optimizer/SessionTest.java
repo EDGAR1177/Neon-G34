@@ -47,6 +47,15 @@ public class SessionTest {
         assertTrue(copy.mixed);
     }
 
+    /** Saida real do "dumpsys SurfaceFlinger --timestats" no Android 15. O Android informou 19.058 FPS. */
+    @Test
+    public void readsRealAndroid15Output() throws Exception {
+        String dump = new String(java.nio.file.Files.readAllBytes(
+                java.nio.file.Paths.get("src/test/resources/timestats_android15.txt")), "UTF-8");
+        long[] r = FrameStats.parse(FrameStats.filter(dump, "com.g34.optimizer"));
+        assertTrue(Math.abs(1000.0 * r[0] / r[1] - 19.058) < 1.0);
+    }
+
     @Test
     public void sumsTheSameLayerSplitInBlocks() {
         String block = "layerName = SurfaceView[" + GAME + "]#%d\npresent2present histogram is as below:\n40ms=10\n";

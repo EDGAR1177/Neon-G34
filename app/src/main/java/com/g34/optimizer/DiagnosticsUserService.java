@@ -2,6 +2,8 @@ package com.g34.optimizer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /** Roda no processo do Shizuku (UID shell). Somente comandos fixos, com argumentos validados. */
@@ -109,18 +111,92 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("dumpsys", "SurfaceFlinger", "--timestats", "-disable");
     }
 
-    /** Quantos processos do pacote existem agora (para conferir o "am kill"). */
+    /** Quantos processos do pacote existem agora (para conferir o que foi encerrado). */
     @Override
     public String countProcesses(String pkg) {
         check(pkg);
-        String all = run(500_000, "ps", "-A", "-o", "NAME");
-        if (!all.startsWith("0\n")) return all;
-        int count = 0;
-        for (String line : all.split("\n")) {
-            String name = line.trim();
-            if (name.equals(pkg) || name.startsWith(pkg + ":")) count++;
+        List<String[]> found = processes(pkg);
+        return found == null ? "1\nnao foi possivel listar os processos" : "0\n" + found.size();
+    }
+
+    @Override
+    public String getOp(String pkg, String op) {
+        check(pkg);
+        checkOp(op);
+        return run("cmd", "appops", "get", pkg, op);
+    }
+
+    @Override
+    public String setOp(String pkg, String op, String mode) {
+        check(pkg);
+        checkOp(op);
+        if (!mode.matches("allow|ignore|deny|default|foreground")) throw new IllegalArgumentException("modo");
+        return run("cmd", "appops", "set", pkg, op, mode);
+    }
+
+    @Override
+    public String getDnd() {
+        return run("settings", "get", "global", "zen_mode");
+    }
+
+    @Override
+    public String setDnd(String value) {
+        String[] names = {"off", "priority", "none", "alarms"};
+        if (!value.matches("[0-3]")) throw new IllegalArgumentException("modo");
+        return run("cmd", "notification", "set_dnd", names[Integer.parseInt(value)]);
+    }
+
+    /** Compacta a memoria dos processos do app sem fecha-los. Retorna "quantos antesKB depoisKB". */
+    @Override
+    public String compact(String pkg) {
+        check(pkg);
+        List<String[]> before = processes(pkg);
+        if (before == null) return "1\nnao foi possivel listar os processos";
+        int done = 0;
+        String error = "";
+        for (String[] process : before) {
+            String out = run("am", "compact", "full", process[0]);
+            if (out.startsWith("0\n") && !out.contains("Error")) done++;
+            else error = out.replace('\n', ' ');
         }
-        return "0\n" + count;
+        if (done == 0 && !before.isEmpty()) return "1\n" + error;
+        try {
+            Thread.sleep(1500); // a compactacao e assincrona
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        List<String[]> after = processes(pkg);
+        return "0\n" + done + " " + total(before) + " " + total(after == null ? before : after);
+    }
+
+    @Override
+    public String forceStop(String pkg) {
+        check(pkg);
+        return run("am", "force-stop", pkg);
+    }
+
+    /** {nome, RSS em KB} dos processos do pacote, ou null se o "ps" falhar. */
+    private List<String[]> processes(String pkg) {
+        String all = run(500_000, "ps", "-A", "-o", "NAME,RSS");
+        if (!all.startsWith("0\n")) return null;
+        List<String[]> found = new ArrayList<>();
+        for (String line : all.split("\n")) {
+            String[] p = line.trim().split("\\s+");
+            if (p.length == 2 && (p[0].equals(pkg) || p[0].startsWith(pkg + ":"))) found.add(p);
+        }
+        return found;
+    }
+
+    private static long total(List<String[]> processes) {
+        long sum = 0;
+        for (String[] p : processes) {
+            if (p[1].matches("\\d+")) sum += Long.parseLong(p[1]);
+        }
+        return sum;
+    }
+
+    private static void checkOp(String op) {
+        if (!op.matches("RUN_IN_BACKGROUND|WAKE_LOCK")) throw new IllegalArgumentException("operacao");
     }
 
     private static void check(String pkg) {

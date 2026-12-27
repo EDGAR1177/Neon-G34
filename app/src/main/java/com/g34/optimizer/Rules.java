@@ -29,20 +29,25 @@ public final class Rules {
         return profile == ECONOMY ? 60 : profile == EXTREME ? 20 : 30;
     }
 
-    /** gameMode = usuario autorizou trocar o modo do jogo; hot = aquecimento severo. */
+    /** gameMode e dnd = usuario autorizou; hot = aquecimento severo. */
     public static List<Engine.Change> changes(int profile, String game, Collection<String> apps,
-            boolean gameMode, boolean hot) {
+            boolean gameMode, boolean dnd, boolean hot) {
         List<Engine.Change> list = new ArrayList<>();
         if (profile == NONE) return list;
         String bucket = profile == BALANCED ? "30" : "40"; // 30 = frequent, 40 = rare
         for (String app : apps) {
-            if (validPackage(app) && !app.equals(game)) {
-                list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
-                list.add(new Engine.Change(Engine.BUCKET, app, bucket));
-            }
+            if (!validPackage(app) || app.equals(game)) continue;
+            // A faixa vai antes do bloqueio, que pode trava-la.
+            list.add(new Engine.Change(Engine.BUCKET, app, bucket));
+            list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
+            if (profile != BALANCED) list.add(new Engine.Change(Engine.WAKE_LOCK, app, "ignore"));
+            if (profile == EXTREME) list.add(new Engine.Change(Engine.RUN_IN_BACKGROUND, app, "ignore"));
         }
         if (gameMode && validPackage(game) && profile != BALANCED && !(hot && profile == EXTREME)) {
             list.add(new Engine.Change(Engine.GAME_MODE, game, profile == ECONOMY ? "battery" : "performance"));
+        }
+        if (dnd && profile != ECONOMY && validPackage(game)) {
+            list.add(new Engine.Change(Engine.DND, "sistema", "1"));
         }
         return list;
     }
@@ -69,6 +74,10 @@ public final class Rules {
 
     /** Le a saida de "cmd appops get PKG RUN_ANY_IN_BACKGROUND". null = nao reconhecida. */
     public static String parseBackground(String output) {
+        return parseOp(output, "RUN_ANY_IN_BACKGROUND");
+    }
+
+    public static String parseOp(String output, String op) {
         boolean none = false;
         String mode = null;
         String stock = null;
@@ -80,7 +89,7 @@ public final class Rules {
                 String value = line.substring("Default mode:".length()).trim();
                 if (value.matches("allow|ignore|deny|foreground")) stock = value;
             }
-            if (line.startsWith("RUN_ANY_IN_BACKGROUND:")) {
+            if (line.startsWith(op + ":")) {
                 String value = line.substring(line.indexOf(':') + 1).split(";")[0].trim();
                 if (!value.matches("allow|ignore|deny|default|foreground")) return null;
                 mode = value;

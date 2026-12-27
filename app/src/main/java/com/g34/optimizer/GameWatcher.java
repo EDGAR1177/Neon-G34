@@ -194,7 +194,8 @@ final class GameWatcher {
                 Set<String> apps = state.backgroundApps();
                 apps.removeIf(pkg -> Optimizer.essential(context, pkg) || pkg.equals(state.game()));
                 if (state.profile() == Rules.EXTREME) {
-                    Optimizer.freeMemory(context, new ShizukuDevice(context), state, apps);
+                    Optimizer.freeMemory(context, new ShizukuDevice(context), state, apps,
+                            state.prefs.getBoolean("close_fully", false), false);
                 }
             });
         }

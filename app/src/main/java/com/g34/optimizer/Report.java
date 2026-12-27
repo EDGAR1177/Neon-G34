@@ -93,6 +93,10 @@ final class Report {
         line(s, "Faixa de espera", evidence(state, Engine.BUCKET));
         line(s, "Liberar memória (processos em cache)", proof(state, "ok_kill",
                 " " + state.prefs.getString("last_kill", "")));
+        line(s, "Compactar memória sem fechar", proof(state, "ok_compact", ""));
+        line(s, "Bloquear wake lock (Economia e Extreme)", evidence(state, Engine.WAKE_LOCK));
+        line(s, "Bloquear início em segundo plano (Extreme)", evidence(state, Engine.RUN_IN_BACKGROUND));
+        line(s, "Não perturbe nos jogos", evidence(state, Engine.DND));
         line(s, "Controle direto de CPU/GPU", NONE + " (sem interface suportada sem root)");
         line(s, "Aplicação automática ao abrir o jogo", proof(state, "ok_auto_apply",
                 GameWatcher.allowed(context) ? "" : " (sem acesso de uso)"));

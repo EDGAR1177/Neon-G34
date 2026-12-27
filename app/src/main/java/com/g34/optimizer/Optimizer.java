@@ -48,13 +48,16 @@ final class Optimizer {
         Set<String> apps = state.backgroundApps();
         apps.removeIf(pkg -> essential(context, pkg) || pkg.equals(state.game()));
         List<Engine.Result> results = engine.apply(Rules.changes(profile, state.game(), apps,
-                state.prefs.getBoolean("use_game_mode", false), hot));
+                state.prefs.getBoolean("use_game_mode", false), state.prefs.getBoolean("use_dnd", false), hot));
         state.evidence(results);
         state.prefs.edit().remove("heat_removed").apply();
 
         String note = "";
         if (apps.isEmpty()) state.history("sem ajustes em apps: nenhum app escolhido para limitar");
-        if (Rules.freesMemory(profile) && !apps.isEmpty()) note = freeMemory(context, device, state, apps);
+        if (Rules.freesMemory(profile) && !apps.isEmpty()) {
+            boolean closeFully = profile == Rules.EXTREME && state.prefs.getBoolean("close_fully", false);
+            note = freeMemory(context, device, state, apps, closeFully, hot);
+        }
         if (hot && profile == Rules.EXTREME) {
             state.history("protecao termica: modo performance SUSPENSO na ativacao");
             note += "\nAquecimento severo: modo performance nao solicitado.";
@@ -77,42 +80,58 @@ final class Optimizer {
         return new Run(results, note);
     }
 
-    /** "am kill" nos apps escolhidos (so processos em cache), contando antes e depois. */
-    static String freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps) {
+    /**
+     * Encerra os processos em cache dos apps escolhidos (ou fecha totalmente, se autorizado) e compacta a
+     * memoria dos que o Android mantiver. Tudo contado antes e depois.
+     */
+    static String freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps,
+            boolean closeFully, boolean hot) {
         long before = MonitorService.read(context).freeMb;
         Map<String, Integer> running = new LinkedHashMap<>();
         for (String pkg : apps) {
             try {
                 int count = device.processes(pkg);
                 if (count == 0) continue;
-                device.killCached(pkg);
+                if (closeFully) device.forceStop(pkg);
+                else device.killCached(pkg);
                 running.put(pkg, count);
             } catch (Exception e) {
-                state.history("encerrar_cache " + pkg + " FAILED: " + e.getMessage());
+                state.history("encerrar " + pkg + " FAILED: " + e.getMessage());
             }
         }
         if (!running.isEmpty()) SystemClock.sleep(700);
-        int closed = 0;
+        int closed = 0, compacted = 0;
         for (Map.Entry<String, Integer> app : running.entrySet()) {
+            String pkg = app.getKey();
             try {
-                int gone = app.getValue() - device.processes(app.getKey());
-                if (gone > 0) {
-                    closed += gone;
-                    state.history("encerrar_cache " + app.getKey() + " ENCERRADO: " + gone + " processo(s)");
-                } else {
-                    state.history("encerrar_cache " + app.getKey() + " MANTIDO: o Android considera em uso");
+                int left = device.processes(pkg);
+                if (app.getValue() > left) {
+                    closed += app.getValue() - left;
+                    state.history("encerrar " + pkg + " ENCERRADO: " + (app.getValue() - left) + " processo(s)"
+                            + (closeFully ? " (fechado totalmente)" : ""));
+                }
+                // Compactar gasta CPU: nao com aquecimento severo.
+                if (left > 0 && !hot) {
+                    long[] r = device.compact(pkg);
+                    if (r[1] > r[2]) {
+                        compacted++;
+                        state.history("compactar " + pkg + " COMPACTADO: " + r[1] / 1024 + " -> "
+                                + r[2] / 1024 + " MB em RAM");
+                    } else {
+                        state.history("compactar " + pkg + " MANTIDO: sem reducao medida");
+                    }
                 }
             } catch (Exception e) {
-                state.history("encerrar_cache " + app.getKey() + " FAILED: " + e.getMessage());
+                state.history("liberar " + pkg + " FAILED: " + e.getMessage());
             }
         }
-        String note = "Memoria: " + closed + " processo(s) em cache encerrado(s); RAM livre " + before
-                + " -> " + MonitorService.read(context).freeMb + " MB";
+        String note = "Memoria: " + closed + " processo(s) encerrado(s), " + compacted
+                + " app(s) compactado(s); RAM livre " + before + " -> " + MonitorService.read(context).freeMb + " MB";
         state.history(note);
-        state.prefs.edit().putString("last_kill", AppState.time(System.currentTimeMillis()) + " " + note).apply();
-        if (closed > 0) {
-            state.prefs.edit().putString("ok_kill", AppState.time(System.currentTimeMillis())).apply();
-        }
+        String when = AppState.time(System.currentTimeMillis());
+        state.prefs.edit().putString("last_kill", when + " " + note).apply();
+        if (closed > 0) state.prefs.edit().putString("ok_kill", when).apply();
+        if (compacted > 0) state.prefs.edit().putString("ok_compact", when).apply();
         return note;
     }
 

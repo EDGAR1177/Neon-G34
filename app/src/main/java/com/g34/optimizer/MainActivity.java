@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
     private AppState state;
     private Engine engine;
     private TextView shizukuState, activeState, serviceState, readingState, message;
-    private Button gameButton, appsButton, serviceButton, autoButton, modeButton;
+    private Button gameButton, appsButton, serviceButton, autoButton, modeButton, dndButton, closeButton;
     private final Button[] profileButtons = new Button[4];
     private boolean busy;
 
@@ -94,6 +94,12 @@ public class MainActivity extends Activity {
 
         autoButton = button(root, "", this::toggleAuto);
         modeButton = button(root, "", this::toggleGameMode);
+        dndButton = button(root, "", () -> toggleOption("use_dnd", "Não perturbe nos jogos",
+                "Equilibrado e Extreme ligam o Não perturbe para nenhum aviso aparecer sobre o jogo. Os avisos "
+                        + "continuam chegando na barra. Volta ao normal ao restaurar."));
+        closeButton = button(root, "", () -> toggleOption("close_fully", "Fechar totalmente no Extreme",
+                "Os apps escolhidos são fechados de vez, liberando mais memória. Eles NÃO mandam avisos até "
+                        + "você abrir cada um de novo."));
         activeState = text(root, "");
         for (int p = Rules.ECONOMY; p <= Rules.EXTREME; p++) {
             int profile = p;
@@ -165,6 +171,10 @@ public class MainActivity extends Activity {
                 Rules.BALANCED)) + ")" : "sem acesso de uso"));
         modeButton.setText("Game Mode do Android: "
                 + (state.prefs.getBoolean("use_game_mode", false) ? "ligado" : "desligado"));
+        dndButton.setText("Não perturbe nos jogos: "
+                + (state.prefs.getBoolean("use_dnd", false) ? "ligado" : "desligado"));
+        closeButton.setText("Fechar apps totalmente (Extreme): "
+                + (state.prefs.getBoolean("close_fully", false) ? "ligado" : "desligado"));
         int active = state.profile();
         activeState.setText("Perfil ativo: " + Rules.name(active)
                 + (active == Rules.NONE ? "" : "\n" + state.prefs.getString("profile_result", "")));
@@ -200,18 +210,17 @@ public class MainActivity extends Activity {
         }
         String text;
         if (profile == Rules.ECONOMY) {
-            text = "Gastar menos: bloqueia o segundo plano dos apps escolhidos e adia bastante as tarefas "
-                    + "deles. Com Game Mode ligado, pede o modo bateria.";
+            text = "Gastar menos: bloqueia o segundo plano e o wake lock dos apps escolhidos e adia bastante "
+                    + "as tarefas deles.";
         } else if (profile == Rules.BALANCED) {
-            text = "Estabilidade: bloqueia o segundo plano, adia moderadamente as tarefas e libera uma vez "
-                    + "a memória em cache dos apps escolhidos.";
+            text = "Estabilidade: bloqueia o segundo plano, adia moderadamente as tarefas, encerra o que está "
+                    + "em cache e compacta a memória do que continuar aberto.";
         } else {
-            text = "Desempenho sustentável: bloqueia o segundo plano, adia bastante as tarefas e libera a "
-                    + "memória dos apps escolhidos, repetindo no jogo se a RAM apertar. Com Game Mode ligado, "
-                    + "pede performance, exceto com calor severo.";
+            text = "Desempenho sustentável: bloqueia segundo plano, wake lock e início de serviços, adia as "
+                    + "tarefas, libera e compacta memória, repetindo no jogo se a RAM apertar.";
         }
-        text += "\n\nPrecisa do Shizuku. Apps escolhidos podem atrasar notificações. O ganho não é "
-                + "garantido.";
+        text += "\n\nPrecisa do Shizuku. Os apps escolhidos podem atrasar ou perder avisos. O ganho de FPS "
+                + "não é garantido.";
         boolean auto = state.prefs.getBoolean("auto", false);
         AlertDialog.Builder dialog = new AlertDialog.Builder(this)
                 .setTitle(Rules.name(profile))
@@ -421,6 +430,20 @@ public class MainActivity extends Activity {
             return;
         }
         enableAuto(state.profile() == Rules.NONE ? Rules.BALANCED : state.profile());
+    }
+
+    private void toggleOption(String key, String title, String explanation) {
+        if (state.prefs.getBoolean(key, false)) {
+            state.prefs.edit().putBoolean(key, false).apply();
+            selectionChanged();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle(title).setMessage(explanation)
+                .setPositiveButton("Ligar", (d, w) -> {
+                    state.prefs.edit().putBoolean(key, true).apply();
+                    selectionChanged();
+                })
+                .setNegativeButton("Cancelar", null).show();
     }
 
     private void toggleGameMode() {

@@ -199,7 +199,7 @@ final class Session {
         if (seconds() < MIN_SECONDS) return "DADOS INSUFICIENTES";
         if (heatActed()) return "PROTEÇÃO TÉRMICA ATIVADA";
         boolean confirmed = !matching(applied, ": conferido").isEmpty()
-                || !matching(events, " ENCERRADO: ").isEmpty();
+                || !matching(events, " ENCERRADO: ", " COMPACTADO: ").isEmpty();
         boolean problems = !matching(applied, "NÃO confere", "ilegível").isEmpty() || !problems().isEmpty();
         if (!confirmed) return "NENHUMA OTIMIZAÇÃO APLICADA";
         return problems ? "OTIMIZAÇÕES PARCIALMENTE APLICADAS" : "OTIMIZAÇÕES APLICADAS E VERIFICADAS";
@@ -225,7 +225,7 @@ final class Session {
 
         s.append("\n\nOTIMIZAÇÕES");
         block(s, "Já ativos ao abrir o jogo", before);
-        block(s, "Aplicados durante a sessão", matching(events, " APPLIED: ", " ENCERRADO: "));
+        block(s, "Aplicados durante a sessão", matching(events, " APPLIED: ", " ENCERRADO: ", " COMPACTADO: "));
         block(s, "Conferidos no sistema", applied);
         block(s, "Falhas e não aplicados", problems());
         block(s, "Proteção térmica", matching(events, "protecao termica", "SUSPENSO"));
@@ -262,6 +262,7 @@ final class Session {
         s.append("\n\nCONCLUSÃO: ").append(conclusion).append('\n')
                 .append("Ajustes conferidos: ").append(matching(applied, ": conferido").size())
                 .append(". Apps com processos encerrados: ").append(matching(events, " ENCERRADO: ").size())
+                .append(". Apps compactados: ").append(matching(events, " COMPACTADO: ").size())
                 .append(". Falhas ou não aplicados: ").append(problems().size())
                 .append(". Restaurados: ").append(matching(events, " RESTORED: ").size()).append('.');
         if (conclusion.startsWith("NENHUMA")) {

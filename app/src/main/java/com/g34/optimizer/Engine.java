@@ -15,6 +15,11 @@ public class Engine {
     /** Faixa de espera do app. O proprio Android a muda quando o app e usado. */
     public static final String BUCKET = "faixa_de_espera";
 
+    public static final String WAKE_LOCK = "wake_lock";
+    public static final String RUN_IN_BACKGROUND = "inicio_em_segundo_plano";
+    /** Nao perturbe (ajuste do sistema, nao de um app). */
+    public static final String DND = "nao_perturbe";
+
     public interface Device {
         /** Valor atual normalizado. Lanca excecao se nao for possivel ler com seguranca. */
         String read(String type, String pkg) throws Exception;
@@ -161,6 +166,9 @@ public class Engine {
             return log(c.type, c.pkg, Outcome.CONFLICT, "alterado por fora para " + current + "; mantido");
         }
         String original = previous != null ? previous.original : current;
+        if (c.type.equals(DND) && previous == null && !current.equals("0") && !current.equals(c.value)) {
+            return log(c.type, c.pkg, Outcome.SKIPPED, "Nao perturbe ja configurado por voce (mais restrita), mantido");
+        }
         if (c.type.equals(BUCKET) && number(original) > number(c.value)) {
             if (previous != null) {
                 Result undone = restore(key, false);
@@ -195,6 +203,14 @@ public class Engine {
                 else entry.state = "APLICADO";
                 save(map);
                 return log(c.type, c.pkg, Outcome.APPLIED, current + " -> " + c.value + " (original " + original + ")");
+            }
+            // O Android pode aceitar so parte do pedido de faixa (ex.: app usado agora ha pouco).
+            if (c.type.equals(BUCKET) && number(after) > number(current) && number(after) < number(c.value)) {
+                entry.applied = after;
+                entry.state = "APLICADO";
+                save(map);
+                return log(c.type, c.pkg, Outcome.APPLIED, current + " -> " + after + " (pedido " + c.value
+                        + ", o Android limitou; original " + original + ")");
             }
             failure = "o sistema manteve " + after;
         } catch (Exception ex) {
@@ -275,7 +291,9 @@ public class Engine {
 
     public List<Result> restoreAll(boolean force) {
         List<Result> results = new ArrayList<>();
-        for (Entry e : active()) results.add(restore(e.key(), force));
+        // Faixa de espera por ultimo: enquanto o app esta bloqueado o Android pode segura-la.
+        for (Entry e : active()) if (!e.type.equals(BUCKET)) results.add(restore(e.key(), force));
+        for (Entry e : active()) if (e.type.equals(BUCKET)) results.add(restore(e.key(), force));
         return results;
     }
 

@@ -17,4 +17,10 @@ interface IDiagnostics {
     String readFrames(String pkg) = 12;
     String stopFrames() = 13;
     String countProcesses(String pkg) = 14;
+    String getOp(String pkg, String op) = 15;
+    String setOp(String pkg, String op, String mode) = 16;
+    String getDnd() = 17;
+    String setDnd(String value) = 18;
+    String compact(String pkg) = 19;
+    String forceStop(String pkg) = 20;
 }
