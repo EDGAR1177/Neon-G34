@@ -14,7 +14,7 @@ Quando um jogo reconhecido está em primeiro plano, o NEON aplica somente estas 
 
 O NEON não altera a faixa de espera (standby bucket), não encerra processos em cache e não compacta memória. A RAM continua sob gerenciamento do Android.
 
-O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas também pode pausar música, downloads, sincronização ou atrasar notificações. Não selecione apps dos quais você depende durante o jogo.
+O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas também pode pausar música, downloads, sincronização ou atrasar notificações. Ele não encerra processos que já estão rodando e não libera RAM diretamente. Não selecione apps dos quais você depende durante o jogo.
 
 ## Como configurar
 
