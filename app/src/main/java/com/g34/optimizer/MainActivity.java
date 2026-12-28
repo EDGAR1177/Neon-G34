@@ -423,13 +423,21 @@ public class MainActivity extends Activity {
         if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null) {
             toast("Desative o monitoramento e feche o jogo antes da manutenção."); return;
         }
-        new AlertDialog.Builder(this).setTitle("Manutenção do armazenamento")
-                .setMessage("O NEON pedirá ao Android para limpar caches até tentar deixar 1 GB livre e executar o trabalho nativo de otimização DEX. Pode demorar e aquecer o aparelho. Não apaga fotos, documentos nem dados dos apps, mas caches poderão ser recriados. Não garante aumento de FPS. Faça sem jogar.")
-                .setPositiveButton("Executar", (d, w) -> work("Executando manutenção do Android...", () -> {
-                    if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null)
-                        return "Cancelado: uma sessão de jogo/monitoramento foi iniciada.";
-                    return new ShizukuDevice(this).service().runStorageMaintenance();
-                }))
+        List<App> games = new ArrayList<>();
+        for (App app : apps()) if (Games.isGame(this, state, app.pkg)) games.add(app);
+        if (games.isEmpty()) { toast("Nenhum jogo reconhecido instalado."); return; }
+        String[] names = new String[games.size()];
+        for (int i = 0; i < games.size(); i++) names[i] = games.get(i).label;
+        new AlertDialog.Builder(this).setTitle("Escolha o jogo para compilar")
+                .setItems(names, (dialog, which) -> new AlertDialog.Builder(this)
+                        .setTitle("Confirmar manutenção")
+                        .setMessage("O Android vai tentar deixar 1 GB livre limpando caches, executar o bg-dexopt-job e compilar " + names[which] + " no modo speed. Pode demorar, consumir energia e aquecer. Não apaga dados pessoais, mas caches serão recriados. O modo speed pode ocupar mais armazenamento e não garante mais FPS. Execute sem jogar.")
+                        .setPositiveButton("Executar", (d, w) -> work("Executando manutenção do Android...", () -> {
+                            if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null)
+                                return "Cancelado: uma sessão de jogo/monitoramento foi iniciada.";
+                            return new ShizukuDevice(this).service().runStorageMaintenance(games.get(which).pkg);
+                        }))
+                        .setNegativeButton("Cancelar", null).show())
                 .setNegativeButton("Cancelar", null).show();
     }
     private void diagnose() {
