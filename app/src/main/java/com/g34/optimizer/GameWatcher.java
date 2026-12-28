@@ -202,7 +202,6 @@ final class GameWatcher {
                     Map<String, Float> sensors = new ShizukuDevice(context).thermals();
                     if (sensors != null) s.addSensors(sensors);
                     s.addAppProcesses(new ShizukuDevice(context).appProcesses());
-                    verify(new ShizukuDevice(context), s);
                 } catch (Exception e) {
                     state.history("leitura final indisponivel: " + e.getMessage());
                 }
