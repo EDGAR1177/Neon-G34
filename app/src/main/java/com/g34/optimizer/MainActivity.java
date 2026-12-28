@@ -413,7 +413,8 @@ public class MainActivity extends Activity {
                         + "toque em \"Permitir configurações restritas\".")
                 .setPositiveButton("Abrir", (d, w) -> startActivity(
                         new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)))
-                .setNegativeButton("Cancelar", null).show();
+                .setNegativeButton("Cancelar", (d, w) -> state.prefs.edit().remove("pending_enable").apply())
+                .show();
     }
 
     private void diagnose() {

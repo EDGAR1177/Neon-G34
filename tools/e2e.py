@@ -166,13 +166,11 @@ check("3 Shizuku autorizado", granted and "conectado e autorizado" in text, text
 # 2. Ativar
 tap("ATIVAR ESTABILIDADE")
 check("2 pede Acesso de uso", "Acesso de uso" in screen())
-home()
+tap("Abrir", scroll=False, wait=4)
 sh(f"appops set {APP} GET_USAGE_STATS allow")
-open_app()
+sh("input keyevent KEYCODE_BACK")  # o usuario volta ao app; a ativacao continua sozinha
+time.sleep(5)
 text = screen()
-if "Limitar" not in text:
-    tap("ATIVAR ESTABILIDADE")
-    text = screen()
 check("2 pede a escolha dos apps", "Fundo Teste" in text, text[:300])
 tap("Fundo Teste", scroll=True, wait=1)
 tap("Salvar", scroll=False, wait=4)
@@ -248,7 +246,13 @@ check("2 desativado nao mexe em nada", not restricted() and zen() == original_ze
 
 # 11. Autorizacao revogada
 home()
-sh(f"pm revoke {APP} moe.shizuku.manager.permission.API_V23")
+# A autorizacao e retirada dentro do proprio Shizuku, como o usuario faria.
+sh(f"monkey -p {SHIZUKU} -c android.intent.category.LAUNCHER 1")
+time.sleep(5)
+print("TELA SHIZUKU:\n" + screen())
+tap("uthorized", wait=3)
+print("TELA SHIZUKU APPS:\n" + screen())
+tap("Neon G34", wait=4)
 open_app()
 text = screen()
 check("11 percebe autorizacao perdida", "falta autorizar" in text, text[:300])
