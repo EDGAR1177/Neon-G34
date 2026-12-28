@@ -99,6 +99,20 @@ public class EngineTest {
     }
 
     @Test
+    public void displayRefreshIsLimitedToSixtyDuringGameAndRestored() {
+        String key = Engine.DISPLAY_REFRESH + "sistema";
+        device.values.put(key, "120.0|60.0");
+        Engine.Result applied = engine.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
+        assertEquals(Engine.Outcome.APPLIED, applied.outcome);
+        assertEquals("60.0|60.0", device.values.get(key));
+
+        Engine.Result restored = engine.restore(Engine.DISPLAY_REFRESH + "|sistema", false);
+        assertEquals(Engine.Outcome.RESTORED, restored.outcome);
+        assertEquals("120.0|60.0", device.values.get(key));
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
     public void gamePerformanceModeIsAppliedAndRestored() {
         device.values.put(Engine.GAME_MODE + GAME, "standard|0");
         Engine.Result applied = engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
