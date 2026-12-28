@@ -61,7 +61,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     @Override
     public String setGameModeFps(String pkg, String fps) {
         check(pkg);
-        if (!fps.equals("60")) throw new IllegalArgumentException("FPS");
+        if (!fps.matches("45|60")) throw new IllegalArgumentException("FPS");
         return run("cmd", "game", "set", "--fps", fps, pkg);
     }
 
