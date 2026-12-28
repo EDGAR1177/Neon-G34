@@ -15,6 +15,8 @@ public final class Rules {
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
     private static final Pattern MODES = Pattern.compile("available game modes: \\[([a-z, ]*)\\]");
     private static final Pattern PRESSURE = Pattern.compile("(?m)^some avg10=([0-9]+(?:\\.[0-9]+)?)\\b");
+    private static final Pattern CUSTOM_MODE = Pattern.compile("(?:^|[;,\\s])mode=4(?:[,;\\s]|$)");
+    private static final Pattern FPS = Pattern.compile("(?:^|[,\\s])fps=([0-9]+)\\b");
 
     private Rules() { }
 
@@ -24,6 +26,10 @@ public final class Rules {
      */
     public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
         List<Engine.Change> list = new ArrayList<>();
+        // Roblox: limite de 60 FPS pelo Game Mode, sem qualquer reducao de resolucao.
+        if ("com.roblox.client".equals(game)) {
+            list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|60"));
+        }
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
@@ -81,6 +87,28 @@ public final class Rules {
     public static String parseCurrentMode(String output) {
         Matcher m = CURRENT_MODE.matcher(output);
         return m.find() ? m.group(1) : null;
+    }
+
+    /** Le o FPS apenas da intervencao custom (modo 4), nunca de outro modo. */
+    public static String parseCustomFps(String output) {
+        Matcher mode = CUSTOM_MODE.matcher(output);
+        if (!mode.find()) return "0";
+        int start = mode.start();
+        int end = output.indexOf(';', start);
+        if (end < 0) end = output.indexOf('\\n', start);
+        if (end < 0) end = output.length();
+        Matcher fps = FPS.matcher(output.substring(start, end));
+        return fps.find() ? fps.group(1) : "0";
+    }
+
+    public static boolean hasCustomConfig(String output) {
+        return CUSTOM_MODE.matcher(output).find();
+    }
+
+    public static String gameModeState(String modes, String configs) {
+        String mode = parseCurrentMode(modes);
+        String fps = parseCustomFps(configs);
+        return mode == null ? null : mode + "|" + fps;
     }
 
     public static boolean modeAvailable(String output, String mode) {
