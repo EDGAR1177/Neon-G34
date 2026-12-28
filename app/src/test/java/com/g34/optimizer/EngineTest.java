@@ -71,6 +71,20 @@ public class EngineTest {
     }
 
     @Test
+    public void retriesOnlyPendingOrFailedOperations() {
+        assertTrue(Ops.needsRetry(Arrays.asList(
+                Ops.line(Ops.APPLY, Ops.PENDING, "aguardando"),
+                Ops.line(Ops.NOTHING, Ops.CONFIRMED, "ja estava aplicado"))));
+        assertTrue(Ops.needsRetry(Arrays.asList(
+                Ops.line(Ops.APPLY, Ops.FAILED, "falhou"))));
+        assertTrue(Ops.needsRetry(Arrays.asList(
+                Ops.line(Ops.RESTORE, Ops.FAILED, "restauracao falhou"))));
+        assertTrue(!Ops.needsRetry(Arrays.asList(
+                Ops.line(Ops.APPLY, Ops.UNSUPPORTED, "nao suportado"),
+                Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido"))));
+    }
+
+    @Test
     public void activatingTwiceKeepsTheTrueOriginal() {
         optimize();
         optimize();
