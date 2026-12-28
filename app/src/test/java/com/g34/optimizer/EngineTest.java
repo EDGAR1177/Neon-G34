@@ -99,6 +99,19 @@ public class EngineTest {
     }
 
     @Test
+    public void gamePerformanceModeIsAppliedAndRestored() {
+        device.values.put(Engine.GAME_MODE + GAME, "standard");
+        Engine.Result applied = engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "performance"));
+        assertEquals(Engine.Outcome.APPLIED, applied.outcome);
+        assertEquals("performance", device.values.get(Engine.GAME_MODE + GAME));
+
+        Engine.Result restored = engine.restore(Engine.GAME_MODE + "|" + GAME, false);
+        assertEquals(Engine.Outcome.RESTORED, restored.outcome);
+        assertEquals("standard", device.values.get(Engine.GAME_MODE + GAME));
+        assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
     public void unreadableValueIsNeverChanged() {
         device.unreadable = true;
         optimize();
