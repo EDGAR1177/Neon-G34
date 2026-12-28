@@ -20,7 +20,7 @@ final class Session {
     final Map<String, Float> sensors = new LinkedHashMap<>();
     long ramStart, ramEnd, ramMin, ramMax;
     float tempStart = Float.NaN, tempEnd = Float.NaN, tempMax = Float.NaN;
-    float headroomStart = Float.NaN, headroomEnd = Float.NaN, headroomMin = Float.NaN;
+    float headroomStart = Float.NaN, headroomEnd = Float.NaN, headroomMax = Float.NaN;
     int thermalStart, thermalWorst, samples, gaps;
     long gapSeconds, frames, frameMs, slow, freezes;
     final List<String> info = new ArrayList<>(), timeline = new ArrayList<>();
