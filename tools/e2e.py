@@ -178,11 +178,14 @@ sh(f"appops set {APP} GET_USAGE_STATS allow")
 sh("input keyevent KEYCODE_BACK")  # o usuario volta ao app; a ativacao continua sozinha
 time.sleep(5)
 text = screen()
-check("2 pede a escolha dos apps", "Fundo Teste" in text, text[:300])
+check("2 ativa sem exigir escolha de apps", "DESATIVAR ESTABILIDADE GAMER" in text
+      and "Apps que podem ser limitados: 0" in text, text[:400])
+tap("Apps que podem ser limitados")
+check("2 lista de restricoes e opcional", "Fundo Teste" in screen(), screen()[:300])
 tap("Fundo Teste", scroll=True, wait=1)
 tap("Salvar", scroll=False, wait=4)
 text = status()
-check("2 ativado", "DESATIVAR ESTABILIDADE GAMER" in text and "habilitada" in text, text[:400])
+check("2 ativado", "DESATIVAR ESTABILIDADE GAMER" in text, text[:400])
 check("2 servico rodando", service_running())
 check("2 nada alterado fora de jogo", not restricted() and bucket() == original_bucket, background_op())
 
