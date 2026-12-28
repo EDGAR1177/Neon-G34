@@ -64,6 +64,23 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 : run("settings", "put", "system", key, value);
     }
 
+    /** Le o estado reportado pelo Power HAL; se o campo nao existir, nao presume suporte. */
+    @Override
+    public String getFixedPerformance() {
+        String dump = run(60_000, "dumpsys", "power");
+        if (!dump.startsWith("0\\n")) return dump;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?i)(?:mFixedPerformanceModeEnabled|fixedPerformanceModeEnabled)\\s*[=:]\\s*(true|false)\\b").matcher(dump);
+        return m.find() ? "0\\n" + m.group(1).toLowerCase(java.util.Locale.ROOT)
+                : "2\\nestado do modo fixo nao exposto pelo Power HAL";
+    }
+
+    @Override
+    public String setFixedPerformance(String value) {
+        if (!value.matches("true|false")) throw new IllegalArgumentException("valor");
+        return run("cmd", "power", "set-fixed-performance-mode-enabled", value);
+    }
+
     @Override
     public String getBackground(String pkg) {
         check(pkg);
