@@ -28,10 +28,9 @@ public final class Rules {
         List<Engine.Change> list = new ArrayList<>();
         // Mantem a tela em 60 Hz durante qualquer jogo; restaura os valores ao sair.
         list.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
-        // Roblox: limite de 60 FPS pelo Game Mode, sem qualquer reducao de resolucao.
-        if ("com.roblox.client".equals(game)) {
-            list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|60"));
-        }
+        // Tenta limitar qualquer jogo reconhecido a 60 FPS pelo Game Mode.
+        // ShellDevice so aplica se o Android oferecer custom e nao houver override preexistente.
+        list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|60"));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
