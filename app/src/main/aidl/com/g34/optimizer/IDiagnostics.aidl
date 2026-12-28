@@ -27,4 +27,6 @@ interface IDiagnostics {
     String memoryPressure() = 22;
     String setGameModeFps(String pkg, String fps) = 23;
     String resetGameModeConfig(String pkg) = 24;
+    String getDisplayRefresh() = 25;
+    String setDisplayRefresh(String value) = 26;
 }
