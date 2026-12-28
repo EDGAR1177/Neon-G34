@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         button(root, "Adicionar jogo não reconhecido", this::addGame);
         dndButton = button(root, "", this::toggleDnd);
         button(root, "Restaurar modificações", this::restoreMenu);
-        button(root, "Manutenção de armazenamento", this::storageMaintenance);
+        button(root, "Otimização nativa do jogo", this::storageMaintenance);
         button(root, "Diagnóstico rápido", this::diagnose);
         button(root, "Gerar diagnóstico", this::report);
         message = text(root, "");
@@ -431,7 +431,7 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this).setTitle("Escolha o jogo para compilar")
                 .setItems(names, (dialog, which) -> new AlertDialog.Builder(this)
                         .setTitle("Confirmar manutenção")
-                        .setMessage("O Android vai tentar deixar 1 GB livre limpando caches, executar o bg-dexopt-job e compilar " + names[which] + " no modo speed. Pode demorar, consumir energia e aquecer. Não apaga dados pessoais, mas caches serão recriados. O modo speed pode ocupar mais armazenamento e não garante mais FPS. Execute sem jogar.")
+                        .setMessage("O Android vai executar o bg-dexopt-job e compilar " + names[which] + " no modo speed. Pode demorar, consumir energia e aquecer. Não apaga dados pessoais, mas caches serão recriados. O modo speed pode ocupar mais armazenamento e não garante mais FPS. Execute sem jogar.")
                         .setPositiveButton("Executar", (d, w) -> work("Executando manutenção do Android...", () -> {
                             if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null)
                                 return "Cancelado: uma sessão de jogo/monitoramento foi iniciada.";
