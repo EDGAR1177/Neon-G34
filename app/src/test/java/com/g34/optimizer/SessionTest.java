@@ -27,6 +27,16 @@ public class SessionTest {
     }
 
     @Test
+    public void readsLegacySessionsWithoutThermalHeadroomFields() {
+        String legacy = "g=" + GAME + "\nn=old\nw=1000000,1000000,1000000,false,false,900,900,900,900,"
+                + "35.0,35.0,35.0,0,0,1,0,0,0,0,0,0,-1,-1";
+        Session copy = Session.decode(legacy);
+        assertTrue(copy != null);
+        assertTrue(Float.isNaN(copy.headroomStart));
+        assertTrue(Float.isNaN(copy.headroomEnd));
+    }
+
+    @Test
     public void storesThermalHeadroomAcrossSessionEncoding() {
         Session s = Session.begin(GAME, 1_000_000, 900, 35f, 0, 0.35f);
         s.sample(1_015_000, 850, 37f, 1, 0.55f);
