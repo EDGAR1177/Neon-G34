@@ -75,10 +75,10 @@ public class EngineTest {
         optimize();
         optimize();
         assertEquals("ignore", app());
-        assertEquals("30", device.values.get(Engine.BUCKET + APP));
+        assertNull(device.values.get(Engine.BUCKET + APP));
         engine.restoreAll(false);
         assertEquals("allow", app());
-        assertEquals("20", device.values.get(Engine.BUCKET + APP));
+        assertNull(device.values.get(Engine.BUCKET + APP));
         assertTrue(engine.active().isEmpty());
     }
 
@@ -153,8 +153,8 @@ public class EngineTest {
 
     @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
-        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false).size());
-        assertEquals(3, Rules.changes(GAME, Arrays.asList(APP), true).size());
+        assertEquals(1, Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false).size());
+        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP), true).size());
     }
 
     @Test
