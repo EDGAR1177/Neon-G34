@@ -138,6 +138,9 @@ abstract class ShellDevice implements Engine.Device {
             return "o Android ja possui intervencoes configuradas para o jogo; mantidas";
         }
         String modes = text(service().listModes(pkg));
+        if (!Rules.modeAvailable(modes, "custom")) {
+            return "o Android nao oferece modo personalizado para este jogo; mantido";
+        }
         if ("custom".equals(Rules.parseCurrentMode(modes))) {
             return "o jogo ja usa um modo personalizado; mantido";
         }
