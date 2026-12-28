@@ -157,7 +157,8 @@ final class GameWatcher {
             if (!state.enabled() || session != s) return;
             state.prefs.edit().putBoolean("running_ops", true).apply();
             try {
-                List<String> ops = Optimizer.apply(context, s.game);
+                String keepFps = thermalFps.matches("45|60") ? thermalFps : "60";
+                List<String> ops = Optimizer.apply(context, s.game, keepFps);
                 boolean changedOrFailed = false;
                 for (String op : ops) {
                     if (Ops.is(op, Ops.APPLY, Ops.CONFIRMED)
