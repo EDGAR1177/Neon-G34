@@ -21,7 +21,7 @@ public class EngineTest {
         @Override
         public String read(String type, String pkg) throws Exception {
             if (unreadable) throw new Exception("sem leitura");
-            return values.getOrDefault(type + pkg, type.equals(Engine.BUCKET) ? "20" : type.equals(Engine.GAME_MODE) ? "standard" : type.equals(Engine.DND) ? "0" : "allow");
+            return values.getOrDefault(type + pkg, type.equals(Engine.BUCKET) ? "20" : type.equals(Engine.GAME_MODE) ? "standard|0" : type.equals(Engine.DND) ? "0" : "allow");
         }
 
         @Override
@@ -100,14 +100,14 @@ public class EngineTest {
 
     @Test
     public void gamePerformanceModeIsAppliedAndRestored() {
-        device.values.put(Engine.GAME_MODE + GAME, "standard");
-        Engine.Result applied = engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "performance"));
+        device.values.put(Engine.GAME_MODE + GAME, "standard|0");
+        Engine.Result applied = engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
         assertEquals(Engine.Outcome.APPLIED, applied.outcome);
-        assertEquals("performance", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals("custom|60", device.values.get(Engine.GAME_MODE + GAME));
 
         Engine.Result restored = engine.restore(Engine.GAME_MODE + "|" + GAME, false);
         assertEquals(Engine.Outcome.RESTORED, restored.outcome);
-        assertEquals("standard", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals("standard|0", device.values.get(Engine.GAME_MODE + GAME));
         assertTrue(engine.active().isEmpty());
     }
 
@@ -157,7 +157,7 @@ public class EngineTest {
 
     @Test
     public void leftoversOfOldProfilesAreRestored() {
-        engine.apply(Arrays.asList(new Engine.Change(Engine.GAME_MODE, GAME, "battery"),
+        engine.apply(Arrays.asList(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"),
                 new Engine.Change(Engine.WAKE_LOCK, APP, "ignore")));
         new Engine(device, store).restoreAll(false);
         assertEquals("standard", device.values.get(Engine.GAME_MODE + GAME));
@@ -238,6 +238,18 @@ public class EngineTest {
                 + "\tTemperature{mValue=41.0, mType=0, mName=cpu0, mStatus=0}\nCurrent cooling devices from HAL:\n";
         assertEquals("{skin=30.8, cpu0=41.0}", Thermals.parse(dump).toString());
         assertTrue(Thermals.parse("sem dados").isEmpty());
+    }
+
+
+    @Test
+    public void parsesCustomGameModeFpsWithoutAssumingOtherModes() {
+        String configs = "com.roblox.client interventions: mode=2,downscaleFactor=0.8,fps=30;mode=4,fps=60";
+        assertTrue(Rules.hasCustomConfig(configs));
+        assertEquals("60", Rules.parseCustomFps(configs));
+        assertEquals("0", Rules.parseCustomFps("No interventions found for com.roblox.client"));
+        assertEquals("custom|60", Rules.gameModeState(
+                "com.roblox.client current mode: custom, available game modes: [standard,performance,battery]",
+                configs));
     }
 
     @Test
