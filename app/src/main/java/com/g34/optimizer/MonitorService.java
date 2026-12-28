@@ -72,7 +72,8 @@ public class MonitorService extends Service {
         int thermal;
 
         boolean hot() {
-            return thermal >= PowerManager.THERMAL_STATUS_MODERATE || batteryC >= 42f;
+            return thermal >= PowerManager.THERMAL_STATUS_MODERATE || batteryC >= 42f
+                    || (!Float.isNaN(headroom) && headroom >= 0.8f);
         }
 
         String summary() {
