@@ -112,6 +112,33 @@ public class EngineTest {
     }
 
     @Test
+    public void thermalLimitCanMoveBetweenSixtyAndFortyFiveAndRestoreOriginal() {
+        device.values.put(Engine.GAME_MODE + GAME, "standard|0");
+        assertEquals(Engine.Outcome.APPLIED,
+                engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60")).outcome);
+        assertEquals(Engine.Outcome.APPLIED,
+                engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|45")).outcome);
+        assertEquals("custom|45", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals(Engine.Outcome.APPLIED,
+                engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60")).outcome);
+        assertEquals("custom|60", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals(Engine.Outcome.RESTORED,
+                engine.restore(Engine.GAME_MODE + "|" + GAME, false).outcome);
+        assertEquals("standard|0", device.values.get(Engine.GAME_MODE + GAME));
+    }
+
+    @Test
+    public void thermalLimitDoesNotOverwriteExternalGameModeChange() {
+        device.values.put(Engine.GAME_MODE + GAME, "standard|0");
+        assertEquals(Engine.Outcome.APPLIED,
+                engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60")).outcome);
+        device.values.put(Engine.GAME_MODE + GAME, "custom|30");
+        assertEquals(Engine.Outcome.CONFLICT,
+                engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|45")).outcome);
+        assertEquals("custom|30", device.values.get(Engine.GAME_MODE + GAME));
+    }
+
+    @Test
     public void unreadableValueIsNeverChanged() {
         device.unreadable = true;
         optimize();
