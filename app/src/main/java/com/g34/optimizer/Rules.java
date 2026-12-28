@@ -19,13 +19,14 @@ public final class Rules {
 
     private Rules() { }
 
-    /** Faixa 30 ("frequent") e bloqueio de segundo plano nos apps escolhidos; Nao perturbe se autorizado. */
+    /**
+     * Limita somente execucao em segundo plano nos apps escolhidos.
+     * Nao altera standby bucket: ele controla principalmente jobs/alarmes e o Android o reclassifica sozinho.
+     */
     public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
         List<Engine.Change> list = new ArrayList<>();
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
-            // A faixa vai antes do bloqueio, que pode trava-la.
-            list.add(new Engine.Change(Engine.BUCKET, app, "30"));
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
         }
         if (dnd) list.add(new Engine.Change(Engine.DND, "sistema", "1"));
