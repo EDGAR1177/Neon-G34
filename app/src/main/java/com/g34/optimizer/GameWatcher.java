@@ -198,7 +198,13 @@ final class GameWatcher {
                 break;
             }
         }
-        if (!managed) return;
+        if (!managed) {
+            if (!thermalFps.isEmpty()) {
+                thermalFps = "";
+                state.prefs.edit().putString("thermal_fps", "").apply();
+            }
+            return;
+        }
         MonitorService.Reading reading = MonitorService.read(context);
         long now = System.currentTimeMillis();
         boolean headroomHigh = !Float.isNaN(reading.headroom) && reading.headroom >= 1.0f;
