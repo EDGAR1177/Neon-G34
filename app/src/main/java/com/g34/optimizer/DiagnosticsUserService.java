@@ -27,8 +27,6 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
             append(out, "cmd", "game", "list-modes", game);
             append(out, "cmd", "game", "list-configs", game);
             append(out, "device_config", "get", "game_overlay", game);
-            // Consulta modos nativos disponiveis; nao troca o modo automaticamente.
-            append(out, "cmd", "game", "list-modes", game);
         }
         // Auditoria somente de leitura: nao desativa protecoes nem altera limites.
         append(out, "device_config", "get", "activity_manager", "max_phantom_processes");
