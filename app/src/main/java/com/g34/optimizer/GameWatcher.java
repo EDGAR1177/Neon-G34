@@ -104,19 +104,17 @@ final class GameWatcher {
                 state.dropPending(s.start);
                 List<String> ops = Optimizer.apply(context, s.game);
                 state.addOps(s.start, ops);
-                if ("com.roblox.client".equals(s.game)) {
-                    String confirmedFps = "";
-                    for (Engine.Entry entry : new Engine(new ShizukuDevice(context), state).active()) {
-                        if (Engine.GAME_MODE.equals(entry.type) && s.game.equals(entry.pkg)
-                                && "APLICADO".equals(entry.state)) {
-                            if ("custom|45".equals(entry.applied)) confirmedFps = "45";
-                            else if ("custom|60".equals(entry.applied)) confirmedFps = "60";
-                            break;
-                        }
+                String confirmedFps = "";
+                for (Engine.Entry entry : new Engine(new ShizukuDevice(context), state).active()) {
+                    if (Engine.GAME_MODE.equals(entry.type) && s.game.equals(entry.pkg)
+                            && "APLICADO".equals(entry.state)) {
+                        if ("custom|45".equals(entry.applied)) confirmedFps = "45";
+                        else if ("custom|60".equals(entry.applied)) confirmedFps = "60";
+                        break;
                     }
-                    thermalFps = confirmedFps;
-                    state.prefs.edit().putString("thermal_fps", confirmedFps).apply();
                 }
+                thermalFps = confirmedFps;
+                state.prefs.edit().putString("thermal_fps", confirmedFps).apply();
                 retry = Ops.needsRetry(ops);
                 if (!retry) {
                     applied = true;
@@ -141,10 +139,10 @@ final class GameWatcher {
         });
     }
 
-    /** Protecao termica: reduz o limite do Roblox sem tocar na resolucao. */
+    /** Protecao termica: reduz o limite do jogo gerenciado sem tocar na resolucao. */
     private void thermalControl() {
         Session s = session;
-        if (s == null || !"com.roblox.client".equals(s.game) || !applied || busy
+        if (s == null || !applied || busy
                 || !ShizukuDevice.authorized()) return;
         // So adapta se o proprio NEON ainda possui um registro aplicado e sem conflito.
         // Se o usuario ou outro app mudou o Game Mode, a protecao nao disputa o ajuste.
@@ -189,7 +187,7 @@ final class GameWatcher {
                 if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
                     thermalFps = target;
                     state.prefs.edit().putString("thermal_fps", target).apply();
-                    state.history("proteção térmica Roblox: limite ajustado para " + target + " FPS; resolução preservada");
+                    state.history("proteção térmica: limite de " + Games.label(context, s.game) + " ajustado para " + target + " FPS; resolução preservada");
                 }
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", "proteção térmica: " + e).apply();
