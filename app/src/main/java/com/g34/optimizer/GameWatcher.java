@@ -28,8 +28,10 @@ final class GameWatcher {
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastMeasure, lastRestore, lastApplyAttempt;
-    private boolean loaded, applied;
+    private long leftAt, lastMeasure, lastRestore;
+    private volatile long lastApplyAttempt;
+    private boolean loaded;
+    private volatile boolean applied;
     private volatile boolean busy;
     private volatile Session session;
 
@@ -275,8 +277,25 @@ final class GameWatcher {
                 state.history("medicao de quadros nao foi desligada: " + e.getMessage());
             }
             state.replaceSession(s);
+
+            // A restauracao fica na mesma tarefa de encerramento: se o servico parar
+            // enquanto uma aplicacao estiver ocupada, nao dependemos de outro tick.
+            if (Optimizer.pendingRestore(context)) {
+                if (ShizukuDevice.authorized()) {
+                    List<String> ops = Optimizer.restore(context, false);
+                    state.addOps(s.start, ops);
+                    if (!Optimizer.pendingRestore(context)) {
+                        state.prefs.edit().putBoolean("restore_waiting", false)
+                                .putString("ok_auto_restore", AppState.time(System.currentTimeMillis())).apply();
+                    } else {
+                        state.prefs.edit().putBoolean("restore_waiting", true).apply();
+                    }
+                } else {
+                    state.prefs.edit().putBoolean("restore_waiting", true).apply();
+                }
+            }
         });
-        // Entra na fila depois das leituras acima.
+        // Tambem tenta restaurar se o servico continuar ativo; a fila serializa as operacoes.
         restoreOutsideGame();
     }
 
