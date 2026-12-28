@@ -36,6 +36,7 @@ final class GameWatcher {
     private volatile Session session;
     private int coolReadings;
     private String thermalFps = "60";
+    private long lastThermalAttempt;
 
     GameWatcher(Context context, AppState state, Handler handler) {
         this.context = context;
@@ -133,21 +134,26 @@ final class GameWatcher {
         if (s == null || !"com.roblox.client".equals(s.game) || !applied || busy
                 || !ShizukuDevice.authorized()) return;
         MonitorService.Reading reading = MonitorService.read(context);
+        long now = System.currentTimeMillis();
+        boolean headroomHigh = !Float.isNaN(reading.headroom) && reading.headroom >= 1.0f;
         boolean hot = reading.thermal >= PowerManager.THERMAL_STATUS_SEVERE
-                || (!Float.isNaN(reading.batteryC) && reading.batteryC >= 41.5f);
+                || (!Float.isNaN(reading.batteryC) && reading.batteryC >= 41.5f)
+                || headroomHigh;
+        boolean headroomCool = Float.isNaN(reading.headroom) || reading.headroom < 0.5f;
         String target;
         if (hot) {
             coolReadings = 0;
             target = "45";
         } else if (reading.thermal <= PowerManager.THERMAL_STATUS_LIGHT
-                && !Float.isNaN(reading.batteryC) && reading.batteryC < 39f) {
+                && !Float.isNaN(reading.batteryC) && reading.batteryC < 39f && headroomCool) {
             if (++coolReadings < 3) return;
             target = "60";
         } else {
             coolReadings = 0;
             return;
         }
-        if (target.equals(thermalFps)) return;
+        if (target.equals(thermalFps) || now - lastThermalAttempt < RETRY_MILLIS) return;
+        lastThermalAttempt = now;
         submit(() -> {
             state.prefs.edit().putBoolean("running_ops", true).apply();
             try {
@@ -210,6 +216,7 @@ final class GameWatcher {
         applied = false;
         coolReadings = 0;
         thermalFps = "60";
+        lastThermalAttempt = 0;
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
