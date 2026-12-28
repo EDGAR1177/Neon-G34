@@ -21,7 +21,7 @@ O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas tam
 1. Instale e inicie o Shizuku. Após reiniciar o celular, pode ser necessário iniciá-lo novamente.
 2. Abra o NEON e toque em **ATIVAR ESTABILIDADE GAMER**.
 3. Autorize o NEON no Shizuku e conceda o Acesso de uso solicitado pelo Android.
-4. Escolha apenas os aplicativos que aceita restringir enquanto joga.
+4. A lista de aplicativos que podem ser restringidos é opcional. Você pode deixá-la vazia; isso não impede a detecção automática dos jogos. Se escolher apps, somente eles serão limitados durante a sessão.
 5. Abra um jogo reconhecido. Para jogos não identificados automaticamente, use **Adicionar jogo não reconhecido**.
 
 Para encerrar, desative **Estabilidade Gamer**. Use **Restaurar modificações** antes de desinstalar o app ou limpar seus dados. Se o Shizuku parar, a restauração pode ficar pendente até que ele seja iniciado novamente.
