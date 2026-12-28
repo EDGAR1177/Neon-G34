@@ -35,7 +35,7 @@ final class Ops {
     static boolean needsRetry(java.util.List<String> lines) {
         for (String line : lines) {
             if (is(line, APPLY, PENDING) || is(line, APPLY, FAILED)
-                    || is(line, RESTORE, FAILED)) return true;
+                    || (is(line, RESTORE, FAILED) && !line.contains("alterado por fora"))) return true;
         }
         return false;
     }
