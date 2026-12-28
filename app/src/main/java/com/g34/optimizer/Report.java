@@ -2,7 +2,6 @@ package com.g34.optimizer;
 
 import android.content.Context;
 import android.os.Build;
-import android.os.PowerManager;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -124,13 +123,8 @@ final class Report {
         line(s, "RAM", OK + ": " + (r.totalMb - r.freeMb) + " MB usados, " + r.freeMb + " MB disponíveis de " + r.totalMb + " MB" + (r.lowMemory ? " (baixa)" : ""));
         line(s, "Temperatura da bateria", Float.isNaN(r.batteryC) ? FAIL : OK + ": " + r.batteryC + " C");
         line(s, "Estado térmico", OK + ": " + MonitorService.thermalName(r.thermal));
-        float headroom;
-        try {
-            headroom = context.getSystemService(PowerManager.class).getThermalHeadroom(10);
-        } catch (RuntimeException e) {
-            headroom = Float.NaN;
-        }
-        line(s, "Folga térmica prevista (10 s)", Float.isNaN(headroom) ? UNTESTED + " (sem dados agora)" : OK + ": " + headroom);
+        line(s, "Folga térmica prevista (10 s)", Float.isNaN(r.headroom)
+                ? UNTESTED + " (sem dados agora)" : OK + ": " + r.headroom);
 
         section(s, "HISTÓRICO");
         List<String> history = state.historyLines();
