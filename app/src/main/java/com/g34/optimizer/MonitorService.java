@@ -48,8 +48,11 @@ public class MonitorService extends Service {
             try {
                 Reading reading = read(MonitorService.this);
                 Session open = Session.decode(state.prefs.getString("session_open", ""));
+                String thermalFps = open != null && "com.roblox.client".equals(open.game)
+                        ? state.prefs.getString("thermal_fps", "") : "";
                 String text = reading.summary() + " | " + (open != null
                         ? "jogo: " + Games.label(MonitorService.this, open.game) : "aguardando jogo")
+                        + (thermalFps.matches("45|60") ? " | limite Game Mode NEON: " + thermalFps + " FPS" : "")
                         + (state.prefs.getBoolean("restore_waiting", false)
                         ? " | RESTAURAÇÃO PENDENTE: inicie o Shizuku"
                         : ShizukuDevice.connected() ? "" : " | Shizuku desconectado");
