@@ -20,14 +20,14 @@ import java.util.List;
  */
 final class GameWatcher {
     private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000,
-            RETRY_MILLIS = 60_000;
+            MEASURE_MILLIS = 300_000, RETRY_MILLIS = 60_000;
 
     private final Context context;
     private final AppState state;
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastRestore;
+    private long leftAt, lastMeasure, lastRestore;
     private volatile long lastApplyAttempt;
     private boolean loaded;
     private volatile boolean applied;
@@ -160,6 +160,8 @@ final class GameWatcher {
         s.info.add("Serviço: ativo");
         s.info.add("Shizuku: " + (ShizukuDevice.authorized() ? "autorizado" : "indisponível ou sem autorização"));
         s.info.add("Apps escolhidos para limitar: " + state.backgroundApps().size());
+        s.frameNote = "FPS nao medidos durante a otimizacao para evitar instrumentacao global";
+        lastMeasure = now;
         session = s;
         loaded = false;
         applied = false;
@@ -181,6 +183,27 @@ final class GameWatcher {
         loaded = false;
         if (plugged()) s.charging = true;
         state.prefs.edit().putString("session_open", s.encode()).apply();
+        if (now - lastMeasure >= MEASURE_MILLIS) {
+            lastMeasure = now;
+            AppState.WORKER.execute(() -> measureThermals(s));
+        }
+    }
+
+    private void measureThermals(Session s) {
+        ShizukuDevice device = new ShizukuDevice(context);
+        try {
+            Map<String, Float> sensors = device.thermals();
+            int apps = device.appProcesses();
+            handler.post(() -> {
+                if (session == s) {
+                    if (sensors != null) s.addSensors(sensors);
+                    s.addAppProcesses(apps);
+                    state.prefs.edit().putString("session_open", s.encode()).apply();
+                }
+            });
+        } catch (Exception e) {
+            state.history("leitura termica indisponivel: " + e.getMessage());
+        }
     }
 
     /** stopping = o servico esta parando agora, entao os contadores ainda sao desta sessao. */
@@ -195,6 +218,16 @@ final class GameWatcher {
         state.addSession(s);
         state.prefs.edit().remove("session_open").commit();
         AppState.WORKER.execute(() -> {
+            if (!loaded && ShizukuDevice.authorized()) {
+                try {
+                    Map<String, Float> sensors = new ShizukuDevice(context).thermals();
+                    if (sensors != null) s.addSensors(sensors);
+                    s.addAppProcesses(new ShizukuDevice(context).appProcesses());
+                    verify(new ShizukuDevice(context), s);
+                } catch (Exception e) {
+                    state.history("leitura final indisponivel: " + e.getMessage());
+                }
+            }
             state.replaceSession(s);
 
             // A restauracao fica na mesma tarefa de encerramento: se o servico parar
