@@ -25,12 +25,17 @@ public final class Rules {
      * Nao altera standby bucket: ele controla principalmente jobs/alarmes e o Android o reclassifica sozinho.
      */
     public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
+        return changes(game, apps, dnd, "60");
+    }
+
+    public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd, String gameFps) {
+        if (gameFps == null || !gameFps.matches("45|60")) throw new IllegalArgumentException("limite FPS invalido");
         List<Engine.Change> list = new ArrayList<>();
         // Mantem a tela em 60 Hz durante qualquer jogo; restaura os valores ao sair.
         list.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
         // Tenta limitar qualquer jogo reconhecido a 60 FPS pelo Game Mode.
         // ShellDevice so aplica se o Android oferecer custom e nao houver override preexistente.
-        list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|60"));
+        list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|" + gameFps));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
