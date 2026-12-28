@@ -64,6 +64,18 @@ final class Optimizer {
         }
         String signals = "aviso de pouca memória do Android: " + (r.lowMemory ? "sim" : "não") + "; PSI: "
                 + (Double.isNaN(psi) ? "indisponível" : String.format(Locale.ROOT, "%.2f%%", psi));
+        // Nao iniciar tarefas extras de memoria enquanto o aparelho ja esta aquecendo.
+        // Encerrar processos e compactar RAM tambem consome CPU; o Android gerencia a memoria sob calor.
+        boolean thermalGuard = r.thermal >= PowerManager.THERMAL_STATUS_MODERATE
+                || (!Float.isNaN(r.batteryC) && r.batteryC >= 42f);
+        if (thermalGuard) {
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
+                    "limpeza de memoria suspensa por temperatura (" + MonitorService.thermalName(r.thermal)
+                            + ", bateria " + (Float.isNaN(r.batteryC) ? "indisponivel"
+                                    : String.format(Locale.ROOT, "%.1f C", r.batteryC))
+                            + "): nenhum processo encerrado ou compactado"));
+            return;
+        }
         if (!Rules.memoryPressure(r.lowMemory, psi)) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "sem pressão de memória (" + signals
                     + "): nada encerrado nem compactado"));
