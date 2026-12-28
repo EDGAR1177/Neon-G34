@@ -35,7 +35,7 @@ public class SessionTest {
         assertEquals("NENHUMA RESTRIÇÃO DE SEGUNDO PLANO APLICADA", s.conclusion(ops));
         ops.add(op(Ops.APPLY, Ops.CONFIRMED));
         ops.add(op(Ops.CHECK, Ops.CONFIRMED));
-        assertEquals("RESTRIÇÕES DE SEGUNDO PLANO APLICADAS E VERIFICADAS", s.conclusion(ops));
+        assertEquals("RESTRIÇÃO DE SEGUNDO PLANO APLICADA E VERIFICADA; BENEFÍCIO NO JOGO NÃO COMPROVADO", s.conclusion(ops));
         for (String state : new String[]{Ops.FAILED, Ops.PENDING, Ops.UNSUPPORTED}) {
             List<String> partial = new ArrayList<>(ops);
             partial.add(op(Ops.APPLY, state));
