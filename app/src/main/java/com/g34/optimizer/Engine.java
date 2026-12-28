@@ -14,6 +14,8 @@ public class Engine {
     public static final String GAME_MODE = "modo_de_jogo";
     /** Limita a tela a 60 Hz durante o jogo e restaura os dois valores anteriores. */
     public static final String DISPLAY_REFRESH = "taxa_tela";
+    /** Modo de desempenho fixo do Power HAL, temporario durante sessao fresca. */
+    public static final String FIXED_PERFORMANCE = "desempenho_fixo";
     /** Faixa de espera do app. O proprio Android a muda quando o app e usado. */
     public static final String BUCKET = "faixa_de_espera";
 
