@@ -155,7 +155,7 @@ final class GameWatcher {
 
     private void begin(long now) {
         MonitorService.Reading r = MonitorService.read(context);
-        Session s = Session.begin(foreground, now, r.freeMb, r.batteryC, r.thermal);
+        Session s = Session.begin(foreground, now, r.freeMb, r.batteryC, r.thermal, r.headroom);
         s.charging = plugged();
         s.info.add("Modo: " + Rules.MODE);
         s.info.add("Serviço: ativo");
@@ -179,7 +179,7 @@ final class GameWatcher {
     private void sample(long now) {
         Session s = session;
         MonitorService.Reading r = MonitorService.read(context);
-        s.sample(now, r.freeMb, r.batteryC, r.thermal);
+        s.sample(now, r.freeMb, r.batteryC, r.thermal, r.headroom);
         loaded = false;
         if (plugged()) s.charging = true;
         state.prefs.edit().putString("session_open", s.encode()).apply();
