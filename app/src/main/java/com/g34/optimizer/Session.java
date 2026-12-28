@@ -305,7 +305,7 @@ final class Session {
 
         s.append("\n\nCONCLUSÃO: ").append(conclusion(ops));
         if (thermalWorst >= 3) s.append("\nEstado térmico severo observado; o Android pode reduzir o desempenho para controlar a temperatura.");
-        return s.append("\nO app restringe a execucao em segundo plano dos apps escolhidos; nao controla CPU/GPU nem o FPS.\nEssa restricao nao encerra processos que ja estao rodando e nao libera RAM diretamente.\nEla pode reduzir atividade em segundo plano, mas nao prova ganho de estabilidade ou temperatura.\n")
+        return s.append("\nNo Roblox, o app tenta aplicar um limite de 60 FPS pelo Game Mode do Android, sem reduzir a resolucao.\nA intervencao so e confirmada quando o sistema informa o modo custom e o limite de 60 FPS.\nO limite pode reduzir trabalho grafico quando o jogo tentaria ultrapassar 60 FPS, mas nao garante menos travamentos ou temperatura.\nOs apps escolhidos podem receber restricao de segundo plano; isso nao encerra processos ja ativos nem libera RAM diretamente.\n")
                 .toString();
     }
 }
