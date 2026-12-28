@@ -29,4 +29,6 @@ interface IDiagnostics {
     String resetGameModeConfig(String pkg) = 24;
     String getDisplayRefresh() = 25;
     String setDisplayRefresh(String value) = 26;
+    String getFixedPerformance() = 27;
+    String setFixedPerformance(String value) = 28;
 }
