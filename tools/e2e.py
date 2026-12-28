@@ -250,7 +250,7 @@ check("11 restaura quando o Shizuku volta", wait_for(lambda: not restricted(), 1
 open_app()
 tap("DESATIVAR ESTABILIDADE")
 text = status()
-check("2 desativado", "ATIVAR ESTABILIDADE GAMER" in text and "desativada" in text, text[:300])
+check("2 desativado", "ATIVAR ESTABILIDADE GAMER" in text and "desativado" in text, text[:300])
 check("2 servico parado", wait_for(lambda: not service_running(), 30))
 home()
 sh(f"am start -n {GAME}/com.neonx.test.Main")
