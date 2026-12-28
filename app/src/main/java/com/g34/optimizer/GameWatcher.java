@@ -133,6 +133,18 @@ final class GameWatcher {
         Session s = session;
         if (s == null || !"com.roblox.client".equals(s.game) || !applied || busy
                 || !ShizukuDevice.authorized()) return;
+        // So adapta se o proprio NEON ainda possui um registro aplicado e sem conflito.
+        // Se o usuario ou outro app mudou o Game Mode, a protecao nao disputa o ajuste.
+        boolean managed = false;
+        for (Engine.Entry entry : new Engine(new ShizukuDevice(context), state).active()) {
+            if (Engine.GAME_MODE.equals(entry.type) && s.game.equals(entry.pkg)
+                    && "APLICADO".equals(entry.state)
+                    && ("custom|60".equals(entry.applied) || "custom|45".equals(entry.applied))) {
+                managed = true;
+                break;
+            }
+        }
+        if (!managed) return;
         MonitorService.Reading reading = MonitorService.read(context);
         long now = System.currentTimeMillis();
         boolean headroomHigh = !Float.isNaN(reading.headroom) && reading.headroom >= 1.0f;
