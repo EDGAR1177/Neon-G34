@@ -34,6 +34,8 @@ final class GameWatcher {
     private volatile boolean applied;
     private volatile boolean busy;
     private volatile Session session;
+    private int coolReadings;
+    private String thermalFps = "60";
 
     GameWatcher(Context context, AppState state, Handler handler) {
         this.context = context;
@@ -78,6 +80,7 @@ final class GameWatcher {
             if (session == null) begin(now);
             else if (now - session.lastSample >= SAMPLE_MILLIS) sample(now);
             applyOnce();
+            thermalControl();
         } else if (session != null) {
             if (leftAt == 0) leftAt = now;
             else if (now - leftAt >= LEAVE_MILLIS || !state.enabled()) finish(leftAt, false);
@@ -124,6 +127,46 @@ final class GameWatcher {
         });
     }
 
+    /** Protecao termica: reduz o limite do Roblox sem tocar na resolucao. */
+    private void thermalControl() {
+        Session s = session;
+        if (s == null || !"com.roblox.client".equals(s.game) || !applied || busy
+                || !ShizukuDevice.authorized()) return;
+        MonitorService.Reading reading = MonitorService.read(context);
+        boolean hot = reading.thermal >= PowerManager.THERMAL_STATUS_SEVERE
+                || (!Float.isNaN(reading.batteryC) && reading.batteryC >= 41.5f);
+        String target;
+        if (hot) {
+            coolReadings = 0;
+            target = "45";
+        } else if (reading.thermal <= PowerManager.THERMAL_STATUS_LIGHT
+                && !Float.isNaN(reading.batteryC) && reading.batteryC < 39f) {
+            if (++coolReadings < 3) return;
+            target = "60";
+        } else {
+            coolReadings = 0;
+            return;
+        }
+        if (target.equals(thermalFps)) return;
+        submit(() -> {
+            state.prefs.edit().putBoolean("running_ops", true).apply();
+            try {
+                Engine engine = new Engine(new ShizukuDevice(context), new AppState(context));
+                Engine.Result result = engine.add(new Engine.Change(Engine.GAME_MODE, s.game,
+                        "custom|" + target));
+                state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
+                if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
+                    thermalFps = target;
+                    state.history("proteção térmica Roblox: limite ajustado para " + target + " FPS; resolução preservada");
+                }
+            } catch (RuntimeException e) {
+                state.prefs.edit().putString("service_error", "proteção térmica: " + e).apply();
+            } finally {
+                state.prefs.edit().putBoolean("running_ops", false).apply();
+            }
+        });
+    }
+
     private void restoreOutsideGame() {
         long now = System.currentTimeMillis();
         boolean waiting = Optimizer.pendingRestore(context) && !ShizukuDevice.authorized();
@@ -165,6 +208,8 @@ final class GameWatcher {
         session = s;
         loaded = false;
         applied = false;
+        coolReadings = 0;
+        thermalFps = "60";
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
