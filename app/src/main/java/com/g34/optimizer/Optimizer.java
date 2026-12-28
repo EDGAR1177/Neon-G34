@@ -66,8 +66,7 @@ final class Optimizer {
                 + (Double.isNaN(psi) ? "indisponível" : String.format(Locale.ROOT, "%.2f%%", psi));
         // Nao iniciar tarefas extras de memoria enquanto o aparelho ja esta aquecendo.
         // Encerrar processos e compactar RAM tambem consome CPU; o Android gerencia a memoria sob calor.
-        boolean thermalGuard = r.thermal >= PowerManager.THERMAL_STATUS_MODERATE
-                || (!Float.isNaN(r.batteryC) && r.batteryC >= 42f);
+        boolean thermalGuard = Rules.suspendMemoryWork(r.thermal, r.batteryC);
         if (thermalGuard) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
                     "limpeza de memoria suspensa por temperatura (" + MonitorService.thermalName(r.thermal)
