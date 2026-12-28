@@ -79,7 +79,7 @@ public class MonitorService extends Service {
             return String.format(Locale.ROOT, "RAM livre %d MB%s | Bateria %s | %s", freeMb,
                     lowMemory ? " (baixa)" : "",
                     Float.isNaN(batteryC) ? "?" : String.format(Locale.ROOT, "%.1f C", batteryC),
-                    thermalName(thermal));
+                    thermalName(thermal) + (Float.isNaN(headroom) ? ""\n                    : String.format(Locale.ROOT, " | folga térmica 10s %.2f", headroom)));
         }
     }
 
@@ -97,6 +97,15 @@ public class MonitorService extends Service {
         }
         PowerManager power = context.getSystemService(PowerManager.class);
         r.thermal = power.getCurrentThermalStatus();
+        // Leitura preditiva de 10 s. E somente telemetria: nao altera clocks nem modos.
+        try {
+            r.headroom = power.getThermalHeadroom(10);
+            if (Float.isInfinite(r.headroom) || r.headroom < 0f || r.headroom > 1.5f) {
+                r.headroom = Float.NaN;
+            }
+        } catch (RuntimeException ignored) {
+            r.headroom = Float.NaN;
+        }
         return r;
     }
 
