@@ -24,9 +24,6 @@ public final class Rules {
      */
     public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
         List<Engine.Change> list = new ArrayList<>();
-        // Solicita o modo de jogo performance do Android somente quando o aparelho o oferece.
-        // ShellDevice valida disponibilidade e bloqueia configuracoes que reduzam resolucao.
-        list.add(new Engine.Change(Engine.GAME_MODE, game, "performance"));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
