@@ -239,6 +239,13 @@ final class GameWatcher {
             state.prefs.edit().putBoolean("running_ops", true).apply();
             try {
                 Engine engine = new Engine(new ShizukuDevice(context), new AppState(context));
+                if (target.equals("45")) {
+                    // Ao entrar em protecao termica, desativa o modo fixo e restaura o estado anterior.
+                    Engine.Result fixed = engine.restore(Engine.FIXED_PERFORMANCE + "|sistema", false);
+                    if (fixed.outcome != Engine.Outcome.SKIPPED) {
+                        state.addOps(s.start, java.util.Collections.singletonList(Ops.from(fixed)));
+                    }
+                }
                 Engine.Result result = engine.add(new Engine.Change(Engine.GAME_MODE, s.game,
                         "custom|" + target));
                 state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
