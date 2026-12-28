@@ -15,6 +15,10 @@ Quando um jogo reconhecido está em primeiro plano, o NEON aplica somente estas 
 
 O NEON não altera a faixa de espera (standby bucket), não encerra processos em cache e não compacta memória. A RAM continua sob gerenciamento do Android.
 
+### Proteção térmica adaptativa do Roblox
+
+Durante uma sessão de Roblox, se o Android informar estado térmico **severo ou pior**, ou a bateria atingir **41,5 °C**, o NEON tenta mudar o limite Game Mode de 60 para **45 FPS**, sem alterar resolução ou aplicar desfoque. Para voltar a 60 FPS, exige três verificações consecutivas com estado térmico leve ou normal e bateria abaixo de 39 °C. A mudança só ocorre se o limite Game Mode do NEON estiver aplicado e puder ser atualizado com segurança; caso contrário, o ajuste existente é mantido. O objetivo é reduzir a carga gráfica nos momentos de maior calor, não garantir temperatura menor nem 60 FPS constantes. O limite de 45 FPS pode ser perceptível durante a sessão.
+
 No Roblox, o limite de 60 FPS não reduz a resolução nem aplica desfoque. Ele pode reduzir trabalho gráfico se o jogo tentaria ultrapassar 60 FPS; não aumenta o FPS e não garante redução de temperatura ou travamentos. Se o Android já tiver uma intervenção personalizada para o jogo, o NEON não a sobrescreve.
  
 O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas também pode pausar música, downloads, sincronização ou atrasar notificações. Ele não encerra processos que já estão rodando e não libera RAM diretamente. Não selecione apps dos quais você depende durante o jogo.
