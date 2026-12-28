@@ -13,14 +13,13 @@ import android.os.Process;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Detecta jogos sozinho. Regra: dentro de uma sessao aplica; fora dela o registro tem que ficar vazio.
  * check() roda sempre na thread do servico, a unica que mexe na sessao aberta.
  */
 final class GameWatcher {
-    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000, MEASURE_MILLIS = 300_000,
+    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000,
             RETRY_MILLIS = 60_000;
 
     private final Context context;
@@ -28,7 +27,7 @@ final class GameWatcher {
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastMeasure, lastRestore;
+    private long leftAt, lastRestore;
     private volatile long lastApplyAttempt;
     private boolean loaded;
     private volatile boolean applied;
@@ -165,26 +164,14 @@ final class GameWatcher {
         loaded = false;
         applied = false;
         lastApplyAttempt = 0;
-        lastMeasure = now; // leituras pesadas durante o jogo: no maximo uma a cada 5 min
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
             state.addOps(s.start, java.util.Collections.singletonList(
                     Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado")));
         }
-        // A captura de quadros depende do Shizuku autorizado.
-        // Sem autorização, não inicia uma chamada que já vai falhar.
-        if (ShizukuDevice.authorized()) {
-            AppState.WORKER.execute(() -> {
-                try {
-                    new ShizukuDevice(context).startFrames();
-                } catch (Exception e) {
-                    String note = "não foi possível iniciar a medição: " + e.getMessage();
-                    handler.post(() -> {
-                        if (session == s) s.frameNote = note;
-                    });
-                }
-            });
-        }
+        // A otimização não ativa instrumentação global do SurfaceFlinger.
+        // Medição de quadros deve ser uma ação explícita de Diagnóstico, nunca automática.
+
     }
 
     private void sample(long now) {
@@ -194,68 +181,6 @@ final class GameWatcher {
         loaded = false;
         if (plugged()) s.charging = true;
         state.prefs.edit().putString("session_open", s.encode()).apply();
-        if (now - lastMeasure >= MEASURE_MILLIS) {
-            lastMeasure = now;
-            AppState.WORKER.execute(() -> measure(s));
-        }
-    }
-
-    private static class Measure {
-        long[] frames;
-        String note;
-        Map<String, Float> sensors;
-        int apps = -1;
-    }
-
-    private Measure read(ShizukuDevice device, String game) {
-        Measure m = new Measure();
-        try {
-            m.frames = FrameStats.parse(device.frames(game));
-            m.note = m.frames == null ? "o Android não informou quadros deste jogo" : "poucos quadros";
-        } catch (Exception e) {
-            m.note = "leitura falhou: " + e.getMessage();
-        }
-        try {
-            m.sensors = device.thermals();
-            m.apps = device.appProcesses();
-        } catch (Exception ignored) {
-            // o relatorio mostra "nao informados"
-        }
-        return m;
-    }
-
-    private static void merge(Session s, Measure m) {
-        s.setFrames(m.frames);
-        if (s.frames == 0) s.frameNote = m.note;
-        if (m.sensors != null) s.addSensors(m.sensors);
-        s.addAppProcesses(m.apps);
-    }
-
-    /** Fora da thread do servico; devolve o resultado para ela. */
-    private void measure(Session s) {
-        ShizukuDevice device = new ShizukuDevice(context);
-        Measure m = read(device, s.game);
-        verify(device, s);
-        handler.post(() -> {
-            if (session == s) merge(s, m);
-        });
-    }
-
-    /** Le de novo cada ajuste registrado e diz se o sistema ainda o mostra. */
-    private void verify(ShizukuDevice device, Session s) {
-        List<String> checks = new ArrayList<>();
-        List<String> known = state.ops(s.start);
-        for (Engine.Entry e : new Engine(device, state).active()) {
-            String result;
-            try {
-                result = device.read(e.type, e.pkg).equals(e.applied) ? Ops.CONFIRMED : Ops.FAILED;
-            } catch (Exception ex) {
-                result = Ops.FAILED;
-            }
-            String line = Ops.line(Ops.CHECK, result, e.type.replace('_', ' ') + " " + e.pkg + " = " + e.applied);
-            if (!known.contains(line)) checks.add(line);
-        }
-        state.addOps(s.start, checks);
     }
 
     /** stopping = o servico esta parando agora, entao os contadores ainda sao desta sessao. */
@@ -263,7 +188,6 @@ final class GameWatcher {
         Session s = session;
         // Recuperada do disco sem nova leitura: os contadores podem ser de outra coisa.
         if (loaded) s.interrupted = true;
-        boolean read = !loaded && (stopping || !s.interrupted);
         session = null;
         leftAt = 0;
         lastRestore = 0;
@@ -271,16 +195,6 @@ final class GameWatcher {
         state.addSession(s);
         state.prefs.edit().remove("session_open").commit();
         AppState.WORKER.execute(() -> {
-            ShizukuDevice device = new ShizukuDevice(context);
-            if (read) {
-                merge(s, read(device, s.game));
-                verify(device, s);
-            }
-            try {
-                device.stopFrames();
-            } catch (Exception e) {
-                state.history("medicao de quadros nao foi desligada: " + e.getMessage());
-            }
             state.replaceSession(s);
 
             // A restauracao fica na mesma tarefa de encerramento: se o servico parar
