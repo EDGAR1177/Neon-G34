@@ -25,4 +25,5 @@ interface IDiagnostics {
     String thermals() = 20;
     String countAppProcesses() = 21;
     String memoryPressure() = 22;
+    String setGameModeFps(String pkg, String fps) = 23;
 }
