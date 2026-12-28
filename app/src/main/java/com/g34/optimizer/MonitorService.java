@@ -79,7 +79,7 @@ public class MonitorService extends Service {
             return String.format(Locale.ROOT, "RAM livre %d MB%s | Bateria %s | %s", freeMb,
                     lowMemory ? " (baixa)" : "",
                     Float.isNaN(batteryC) ? "?" : String.format(Locale.ROOT, "%.1f C", batteryC),
-                    thermalName(thermal) + (Float.isNaN(headroom) ? ""\n                    : String.format(Locale.ROOT, " | folga térmica 10s %.2f", headroom)));
+                    thermalName(thermal) + (Float.isNaN(headroom) ? "" : String.format(Locale.ROOT, " | folga térmica 10s %.2f", headroom)));
         }
     }
 
