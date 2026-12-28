@@ -27,6 +27,18 @@ public class SessionTest {
     }
 
     @Test
+    public void storesThermalHeadroomAcrossSessionEncoding() {
+        Session s = Session.begin(GAME, 1_000_000, 900, 35f, 0, 0.35f);
+        s.sample(1_015_000, 850, 37f, 1, 0.55f);
+        s.sample(1_030_000, 800, 38f, 2, 0.25f);
+        Session copy = Session.decode(s.encode());
+        assertEquals(0.35f, copy.headroomStart, 0.001f);
+        assertEquals(0.25f, copy.headroomEnd, 0.001f);
+        assertEquals(0.25f, copy.headroomMin, 0.001f);
+        assertTrue(copy.report(Collections.emptyList()).contains("Folga térmica prevista (10 s)"));
+    }
+
+    @Test
     public void conclusionOnlyCountsWhatWasConfirmed() {
         Session s = match(10, 55, 3);
         List<String> ops = new ArrayList<>();
