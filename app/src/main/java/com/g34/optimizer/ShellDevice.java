@@ -40,6 +40,9 @@ abstract class ShellDevice implements Engine.Device {
         } else if (type.equals(Engine.BUCKET)) {
             output = text(service().getBucket(pkg));
             value = Rules.parseBucket(output);
+        } else if (type.equals(Engine.FIXED_PERFORMANCE)) {
+            output = text(service().getFixedPerformance());
+            value = output.trim().matches("true|false") ? output.trim() : null;
         } else if (type.equals(Engine.DISPLAY_REFRESH)) {
             output = text(service().getDisplayRefresh());
             value = output.trim().matches("(?s)(?:unset|[0-9]+(?:\\.[0-9]+)?)\\|(?:unset|[0-9]+(?:\\.[0-9]+)?)")
@@ -63,6 +66,10 @@ abstract class ShellDevice implements Engine.Device {
         else if (type.equals(Engine.BACKGROUND)) text(service().setBackground(pkg, value));
         else if (type.equals(Engine.BUCKET)) text(service().setBucket(pkg, value));
         else if (type.equals(Engine.DISPLAY_REFRESH)) text(service().setDisplayRefresh(value));
+        else if (type.equals(Engine.FIXED_PERFORMANCE)) {
+            if (!value.matches("true|false")) throw fail("estado de desempenho fixo invalido");
+            text(service().setFixedPerformance(value));
+        }
         else if (type.equals(Engine.GAME_MODE)) {
             String[] state = value.split("\\|", -1);
             if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
@@ -124,6 +131,10 @@ abstract class ShellDevice implements Engine.Device {
 
     @Override
     public String unsupported(String type, String pkg, String value) throws Exception {
+        if (type.equals(Engine.FIXED_PERFORMANCE)) {
+            try { read(type, pkg); return null; }
+            catch (Exception e) { return "Power HAL nao expoe estado verificavel do modo fixo; mantido"; }
+        }
         if (type.equals(Engine.BUCKET)) {
             // So mexe em faixas que da para restaurar e nunca afrouxa uma mais restrita.
             String now = read(type, pkg);
