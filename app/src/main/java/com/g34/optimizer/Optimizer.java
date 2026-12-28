@@ -18,6 +18,10 @@ final class Optimizer {
 
     /** Executado com o jogo aberto. */
     static List<String> apply(Context context, String game) {
+        return apply(context, game, "60");
+    }
+
+    static List<String> apply(Context context, String game, String gameFps) {
         AppState state = new AppState(context);
         List<String> ops = new ArrayList<>();
         if (!AppState.supportedModel()) {
@@ -32,7 +36,7 @@ final class Optimizer {
         Engine engine = new Engine(device, state);
         Set<String> apps = state.backgroundApps();
         apps.removeIf(pkg -> essential(context, pkg) || Games.isGame(context, state, pkg) || pkg.equals(game));
-        List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false));
+        List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
         for (Engine.Result r : results) ops.add(Ops.from(r));
