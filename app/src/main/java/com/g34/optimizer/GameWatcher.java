@@ -35,7 +35,9 @@ final class GameWatcher {
     private volatile boolean busy;
     private volatile Session session;
     private int coolReadings;
+    private int hotReadings;
     private String thermalFps = "60";
+    private long thermalModeChangedAt;
     private long lastThermalAttempt;
     private long lastReconcile;
     private static final long RECONCILE_MILLIS = 180_000;
@@ -213,18 +215,25 @@ final class GameWatcher {
                 || headroomHigh;
         boolean headroomCool = Float.isNaN(reading.headroom) || reading.headroom < 0.5f;
         String target;
+        // Histerese: exige leituras consecutivas e tempo minimo entre trocas.
+        // Estado SEVERE do Android continua sendo tratado imediatamente como quente.
         if (hot) {
             coolReadings = 0;
+            hotReadings++;
+            if (reading.thermal < PowerManager.THERMAL_STATUS_SEVERE && hotReadings < 2) return;
             target = "45";
         } else if (reading.thermal <= PowerManager.THERMAL_STATUS_LIGHT
                 && !Float.isNaN(reading.batteryC) && reading.batteryC < 39f && headroomCool) {
-            if (++coolReadings < 3) return;
+            hotReadings = 0;
+            if (++coolReadings < 5) return;
             target = "60";
         } else {
+            hotReadings = 0;
             coolReadings = 0;
             return;
         }
-        if (target.equals(thermalFps) || now - lastThermalAttempt < RETRY_MILLIS) return;
+        if (target.equals(thermalFps) || now - lastThermalAttempt < RETRY_MILLIS
+                || (thermalModeChangedAt != 0 && now - thermalModeChangedAt < 120_000)) return;
         lastThermalAttempt = now;
         submit(() -> {
             state.prefs.edit().putBoolean("running_ops", true).apply();
@@ -235,6 +244,9 @@ final class GameWatcher {
                 state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
                 if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
                     thermalFps = target;
+                    thermalModeChangedAt = System.currentTimeMillis();
+                    coolReadings = 0;
+                    hotReadings = 0;
                     state.prefs.edit().putString("thermal_fps", target).apply();
                     state.history("proteção térmica: limite de " + Games.label(context, s.game) + " ajustado para " + target + " FPS; resolução preservada");
                 }
@@ -288,6 +300,8 @@ final class GameWatcher {
         loaded = false;
         applied = false;
         coolReadings = 0;
+        hotReadings = 0;
+        thermalModeChangedAt = 0;
         thermalFps = "";
         state.prefs.edit().putString("thermal_fps", "").apply();
         lastThermalAttempt = 0;
