@@ -1,62 +1,47 @@
-# Neon G34 (G34 Optimizer) 1.2-beta
+# Neon G34 3.0-fase1 (projeto NEON X, fase 1)
 
-Para Moto G34 5G, com Shizuku. Nao altera resolucao, DPI, escala, taxa de atualizacao nem CPU/GPU.
+Para Moto G34 5G com Android 15 e Shizuku, sem root. Um único modo: **Estabilidade Gamer**.
+Não altera resolução, DPI, escala, taxa de atualização, CPU nem GPU.
 
-## Perfis
+## Como usar
 
-| Perfil | Apps escolhidos | Modo do jogo | Leitura do monitor |
-| --- | --- | --- | --- |
-| Economia | limitados em segundo plano | battery, se o jogo oferecer | 60 s |
-| Equilibrado | limitados em segundo plano | o original | 30 s |
-| Extreme | limitados em segundo plano | performance, se o jogo oferecer | 20 s |
+1. Instale o Shizuku e toque em **Iniciar** (precisa repetir depois de reiniciar o celular).
+2. No Neon G34, toque em **ATIVAR ESTABILIDADE GAMER**.
+3. Autorize no Shizuku, permita o **Acesso de uso** e escolha os apps que podem ser limitados.
+4. Abra o jogo. Nada é alterado fora do jogo; ao sair, o que mudou é restaurado.
 
-O app so altera o que conseguiu ler antes, confere o resultado e guarda o valor original.
-Toque em "Restaurar modificacoes" ANTES de desinstalar ou limpar os dados.
+Antes de desinstalar ou limpar os dados, toque em **Restaurar modificações**.
 
-## Gerar o APK
+## O que acontece com o jogo aberto
 
-Cada envio para o GitHub roda os testes e gera o artefato NeonG34-apk na aba Actions.
-`app/debug.keystore` e uma chave de teste, so para uso pessoal; nao publique em loja com ela.
+| Operação | Quando | Como é conferida |
+|---|---|---|
+| Faixa de espera 30 nos apps escolhidos | sempre | relendo a faixa |
+| Bloquear segundo plano dos apps escolhidos | sempre | relendo o ajuste |
+| Não perturbe | se você ligar | relendo o estado |
+| Encerrar processos em cache | menos de 40% da RAM livre | contando processos |
+| Compactar memória do que continuar aberto | idem, sem aquecimento severo | RAM antes e depois |
+
+Estados de cada operação: CONFIRMADA, PENDENTE, FALHOU ou NÃO SUPORTADA.
+
+Teclado, telefone, SMS, tela inicial, relógio, o Shizuku e os jogos nunca são limitados.
+Apps limitados podem atrasar notificações.
+
+## Testes
+
+- Lógica: `app/src/test`, roda em todo envio junto com a geração do APK.
+- App completo: `tools/e2e.py` (workflow "Testar o app no Android 15") usa um Android 15 emulado,
+  o Shizuku oficial e um jogo de teste, tocando nos botões. **Não substitui o teste no Moto G34.**
 
 ## Limites
 
-- Nao aplica o perfil sozinho quando o jogo abre.
-- Nao mede FPS.
-- O Android pode interromper o servico.
+- Sem interface suportada para CPU/GPU sem root; baixa latência do Wi-Fi é só para root.
+- O app não compara com e sem otimização: não prova ganho de FPS nem de temperatura.
+- O FPS vem do contador do Android (SurfaceFlinger) e é aproximado.
+- Jogo que não se declara como jogo precisa ser marcado em "Adicionar jogo não reconhecido".
+- O Android pode encerrar o serviço; ao abrir o app, o que sobrou é restaurado.
 
-## 1.2-beta
+## Gerar o APK
 
-- Aplicar o perfil ao abrir o jogo e restaurar ao sair (exige acesso de uso e o serviço ativo).
-- Calor severo desfaz o modo performance.
-- Economia também adia tarefas dos apps escolhidos; Extreme encerra os processos em cache deles.
-- Game Mode do Android é opcional e começa desligado.
-- Registro por partida: RAM, temperatura, estado térmico, ajustes, falhas e FPS aproximado.
-- Comparação com x sem otimização: só conclui com 2 partidas semelhantes de cada, com 5 minutos ou mais.
-
-Testado: lógica (testes em `app/src/test`) e compilação. Não testado no aparelho: comandos via Shizuku,
-leitura de quadros do SurfaceFlinger, aplicação automática e proteção térmica.
-
-## 1.3-beta
-
-- Cada perfil age sobre os apps escolhidos (sugeridos na primeira vez): segundo plano bloqueado e
-  faixa de espera (30 no Equilibrado, 40 em Economia e Extreme).
-- Equilibrado libera a memória em cache uma vez; Extreme repete no jogo quando a RAM aperta. Conferido por
-  contagem de processos.
-- "Ao abrir o jogo" direto no botão do perfil.
-- Diagnóstico da última sessão com conclusão automática. Comparação entre partidas removida.
-
-Sem interface suportada para CPU/GPU sem root: não implementado.
-
-## 2.0-beta: motor de otimização
-
-| Ação | Economia | Equilibrado | Extreme |
-|---|---|---|---|
-| Faixa de espera (pedida) | 40 | 30 | 40 |
-| Bloquear segundo plano | sim | sim | sim |
-| Bloquear wake lock | sim | não | sim |
-| Bloquear início em segundo plano | não | não | sim |
-| Encerrar cache e compactar memória | não | sim | sim, repete |
-| Opcionais | Game Mode | Não perturbe | Game Mode, Não perturbe, fechar totalmente |
-
-`tools/probe.sh` roda o motor como usuário shell num Android 15 emulado (workflow "Testar comandos no Android 15").
-Isso não substitui o teste no Moto G34. Fora de alcance sem root: CPU/GPU e baixa latência do Wi-Fi.
+Cada envio gera o artefato NeonG34-apk na aba Actions. `app/debug.keystore` é uma chave de teste,
+só para uso pessoal. Versão anterior para recuperação: branch `estavel-2.0`.
