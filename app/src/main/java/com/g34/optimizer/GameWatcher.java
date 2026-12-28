@@ -20,7 +20,7 @@ import java.util.Map;
  * check() roda sempre na thread do servico, a unica que mexe na sessao aberta.
  */
 final class GameWatcher {
-    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000,
+    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 30_000,
             RETRY_MILLIS = 60_000;
 
     private final Context context;
