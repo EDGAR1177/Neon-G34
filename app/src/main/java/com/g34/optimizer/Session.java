@@ -109,7 +109,7 @@ final class Session {
         if (Float.isNaN(value) || Float.isInfinite(value) || value < 0f || value > 1.5f) return;
         if (first || Float.isNaN(headroomStart)) headroomStart = value;
         headroomEnd = value;
-        if (Float.isNaN(headroomMin) || value < headroomMin) headroomMin = value;
+        if (Float.isNaN(headroomMax) || value > headroomMax) headroomMax = value;
     }
 
     private void addTimeline(long now, long ram, float temp, int thermal, float headroom) {
@@ -130,7 +130,7 @@ final class Session {
                 .append(',').append(gaps).append(',').append(gapSeconds).append(',').append(frames)
                 .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes)
                  .append(',').append(appsFirst).append(',').append(appsLast)
-                .append(',').append(headroomStart).append(',').append(headroomEnd).append(',').append(headroomMin);
+                .append(',').append(headroomStart).append(',').append(headroomEnd).append(',').append(headroomMax);
         for (Map.Entry<String, Float> e : sensors.entrySet()) {
             s.append("\nx=").append(e.getValue()).append(',').append(e.getKey());
         }
@@ -183,7 +183,7 @@ final class Session {
                     if (p.length >= i + 3) {
                         s.headroomStart = Float.parseFloat(p[i++]);
                         s.headroomEnd = Float.parseFloat(p[i++]);
-                        s.headroomMin = Float.parseFloat(p[i]);
+                        s.headroomMax = Float.parseFloat(p[i]);
                     }
                 }
             }
@@ -268,7 +268,7 @@ final class Session {
                  .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
                 .append(thermal(thermalWorst))
                 .append("\nFolga térmica prevista (10 s): início ").append(headroom(headroomStart))
-                .append(", mínima ").append(headroom(headroomMin)).append(", final ").append(headroom(headroomEnd))
+                .append(", máxima ").append(headroom(headroomMax)).append(", final ").append(headroom(headroomEnd))
                 .append("\nSensores térmicos (máximos): ").append(sensors.isEmpty() ? "não informados" : "");
         for (Map.Entry<String, Float> e : sensors.entrySet()) {
             s.append("\n  ").append(e.getKey()).append(": ").append(degrees(e.getValue()));
