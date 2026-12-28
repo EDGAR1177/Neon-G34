@@ -93,7 +93,6 @@ public final class Rules {
     public static String parseCustomFps(String output) {
         Matcher mode = CUSTOM_MODE.matcher(output);
         if (!mode.find()) return "0";
-        int start = mode.start();
         int start = output.indexOf("mode=4");
         int end = output.indexOf(';', start);
         if (end < 0) end = output.indexOf('\n', start);
