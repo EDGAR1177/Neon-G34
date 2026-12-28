@@ -3,6 +3,7 @@ package com.g34.optimizer;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.ResolveInfo;
 import android.provider.Settings;
 import android.provider.Telephony;
@@ -35,7 +36,9 @@ final class Optimizer {
         ShizukuDevice device = new ShizukuDevice(context);
         Engine engine = new Engine(device, state);
         Set<String> apps = state.backgroundApps();
-        apps.removeIf(pkg -> essential(context, pkg) || Games.isGame(context, state, pkg) || pkg.equals(game));
+        // Revalida a selecao salva em cada sessao: remove pacotes desinstalados,
+        // desativados, jogos e componentes essenciais antes de enviar qualquer AppOp.
+        apps.removeIf(pkg -> !eligibleBackgroundApp(context, state, pkg, game));
         List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
@@ -83,6 +86,18 @@ final class Optimizer {
             if (!e.state.equals("CONFLITO")) return true;
         }
         return false;
+    }
+
+    /** Um alvo so pode ser limitado se ainda existir, estiver habilitado e nao for essencial/jogo. */
+    static boolean eligibleBackgroundApp(Context context, AppState state, String pkg, String currentGame) {
+        if (pkg == null || pkg.isEmpty() || pkg.equals(currentGame)
+                || essential(context, pkg) || Games.isGame(context, state, pkg)) return false;
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(pkg, 0);
+            return info.enabled;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
     }
 
     /** Teclado, telefone, SMS, tela inicial, relogio e o Shizuku nunca sao limitados. */
