@@ -26,10 +26,10 @@ public final class Rules {
      */
     public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
         List<Engine.Change> list = new ArrayList<>();
+        // Mantem a tela em 60 Hz durante qualquer jogo; restaura os valores ao sair.
+        list.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
         // Roblox: limite de 60 FPS pelo Game Mode, sem qualquer reducao de resolucao.
         if ("com.roblox.client".equals(game)) {
-            // Mantem a tela em 60 Hz durante Roblox; nao reduz resolucao nem qualidade grafica.
-            list.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
             list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|60"));
         }
         for (String app : apps) {
