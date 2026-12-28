@@ -43,7 +43,7 @@ abstract class ShellDevice implements Engine.Device {
         } else if (type.equals(Engine.GAME_MODE)) {
             String modes = text(service().listModes(pkg));
             String configs = text(service().listConfigs(pkg));
-            output = modes + "\\n" + configs;
+            output = modes + "\n" + configs;
             value = Rules.gameModeState(modes, configs);
         } else {
             throw fail("tipo de ajuste desconhecido");
@@ -59,7 +59,7 @@ abstract class ShellDevice implements Engine.Device {
         else if (type.equals(Engine.BACKGROUND)) text(service().setBackground(pkg, value));
         else if (type.equals(Engine.BUCKET)) text(service().setBucket(pkg, value));
         else if (type.equals(Engine.GAME_MODE)) {
-            String[] state = value.split("\\\\|", -1);
+            String[] state = value.split("\\|", -1);
             if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
                     || !state[1].matches("0|60")) throw fail("estado de Game Mode invalido");
             if (state[0].equals("custom") && state[1].equals("60")) {
