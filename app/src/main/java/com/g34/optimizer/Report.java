@@ -80,6 +80,7 @@ final class Report {
         line(s, "Otimização habilitada", yes(state.enabled()));
         line(s, "Detecção de jogo e aplicação automática", proof(state, "ok_auto_apply"));
         line(s, "Restauração automática", proof(state, "ok_auto_restore"));
+        line(s, "Modos e intervenções Game Mode do jogo", "consultados no bloco de respostas do sistema; nenhum modo é alterado automaticamente");
         line(s, "Modo Performance do jogo (Android)", "não é ativado automaticamente: pode elevar consumo e aquecimento");
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
         line(s, "Faixa de espera", "não é alterada automaticamente pelo NEON");
@@ -123,8 +124,13 @@ final class Report {
         line(s, "RAM", OK + ": " + (r.totalMb - r.freeMb) + " MB usados, " + r.freeMb + " MB disponíveis de " + r.totalMb + " MB" + (r.lowMemory ? " (baixa)" : ""));
         line(s, "Temperatura da bateria", Float.isNaN(r.batteryC) ? FAIL : OK + ": " + r.batteryC + " C");
         line(s, "Estado térmico", OK + ": " + MonitorService.thermalName(r.thermal));
-        float headroom = context.getSystemService(PowerManager.class).getThermalHeadroom(10);
-        line(s, "Folga térmica", Float.isNaN(headroom) ? UNTESTED + " (sem dados agora)" : OK + ": " + headroom);
+        float headroom;
+        try {
+            headroom = context.getSystemService(PowerManager.class).getThermalHeadroom(10);
+        } catch (RuntimeException e) {
+            headroom = Float.NaN;
+        }
+        line(s, "Folga térmica prevista (10 s)", Float.isNaN(headroom) ? UNTESTED + " (sem dados agora)" : OK + ": " + headroom);
 
         section(s, "HISTÓRICO");
         List<String> history = state.historyLines();
