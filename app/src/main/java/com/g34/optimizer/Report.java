@@ -82,9 +82,9 @@ final class Report {
         line(s, "Restauração automática", proof(state, "ok_auto_restore"));
         line(s, "Modo Performance do jogo (Android)", "não é ativado automaticamente: pode elevar consumo e aquecimento");
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
-        line(s, "Faixa de espera", evidence(state, Engine.BUCKET));
-        line(s, "Encerrar processos em cache", proof(state, "ok_kill"));
-        line(s, "Compactar memória", proof(state, "ok_compact"));
+        line(s, "Faixa de espera", "não é alterada automaticamente pelo NEON");
+        line(s, "Encerrar processos em cache", "removido do produto: não é executado");
+        line(s, "Compactar memória", "removido do produto: não é executado");
         line(s, "Não perturbe", evidence(state, Engine.DND));
         line(s, "Controle direto de CPU/GPU", NONE + " (sem interface suportada sem root)");
         boolean measured = false;
