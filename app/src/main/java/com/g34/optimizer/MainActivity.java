@@ -227,7 +227,7 @@ public class MainActivity extends Activity {
         }
         state.prefs.edit().putBoolean("enabled", true).remove("service_error").apply();
         startService();
-        message.setText("Habilitado. No Roblox, o NEON tentará aplicar limite de 60 FPS pelo Game Mode, sem reduzir a resolução. Isso depende do suporte do Android; se não for seguro, mantém as configurações originais. As operações só rodam com o jogo na frente.");
+        message.setText("Habilitado. Durante jogos reconhecidos, o NEON tentará limitar a tela a 60 Hz e, quando o Android oferecer suporte seguro, o jogo a 60 FPS. Se houver aquecimento elevado e o limite de FPS estiver sob controle do NEON, ele poderá reduzir temporariamente para 45 FPS. A resolução e a qualidade gráfica não são reduzidas.");
         refresh();
     }
 
