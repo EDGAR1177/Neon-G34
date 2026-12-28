@@ -30,16 +30,16 @@ public class SessionTest {
     public void conclusionOnlyCountsWhatWasConfirmed() {
         Session s = match(10, 55, 3);
         List<String> ops = new ArrayList<>();
-        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion(ops));
+        assertEquals("NENHUMA RESTRIÇÃO DE SEGUNDO PLANO APLICADA", s.conclusion(ops));
         ops.add(op(Ops.NOTHING, Ops.CONFIRMED));
-        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion(ops));
+        assertEquals("NENHUMA RESTRIÇÃO DE SEGUNDO PLANO APLICADA", s.conclusion(ops));
         ops.add(op(Ops.APPLY, Ops.CONFIRMED));
         ops.add(op(Ops.CHECK, Ops.CONFIRMED));
-        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion(ops));
+        assertEquals("RESTRIÇÕES DE SEGUNDO PLANO APLICADAS E VERIFICADAS", s.conclusion(ops));
         for (String state : new String[]{Ops.FAILED, Ops.PENDING, Ops.UNSUPPORTED}) {
             List<String> partial = new ArrayList<>(ops);
             partial.add(op(Ops.APPLY, state));
-            assertEquals("OTIMIZAÇÕES PARCIALMENTE APLICADAS", s.conclusion(partial));
+            assertEquals("RESTRIÇÕES DE SEGUNDO PLANO PARCIALMENTE APLICADAS", s.conclusion(partial));
         }
         assertEquals("DADOS INSUFICIENTES", Session.begin(GAME, 1, 900, 30f, 0).conclusion(ops));
     }
