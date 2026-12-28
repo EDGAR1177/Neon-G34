@@ -1,52 +1,50 @@
-# Neon G34 3.1-fase1 (projeto NEON X, fase 1)
+# NEON G34 3.1-fase1 (projeto NEON X)
 
-Para Moto G34 5G com Android 15 e Shizuku, sem root. Um único modo: **Estabilidade Gamer**.
-Não altera resolução, DPI, escala, taxa de atualização, CPU nem GPU.
+Aplicativo para Moto G34 5G com Android 15 e Shizuku, sem root. O modo principal é **Estabilidade Gamer**.
 
-## Como usar
+## O que o modo realmente faz
 
-1. Instale o Shizuku e toque em **Iniciar** (precisa repetir depois de reiniciar o celular).
-2. No Neon G34, toque em **ATIVAR ESTABILIDADE GAMER**.
-3. Autorize no Shizuku, permita o **Acesso de uso** e escolha os apps que podem ser limitados.
-4. Abra o jogo. Nada é alterado fora do jogo; ao sair, o que mudou é restaurado.
+Quando um jogo reconhecido está em primeiro plano, o NEON aplica somente estas ações:
 
-Antes de desinstalar ou limpar os dados, toque em **Restaurar modificações**.
-
-## O que acontece com o jogo aberto
-
-| Operação | Quando | Como é conferida |
+| Ação | Condição | Verificação |
 |---|---|---|
-| Faixa de espera 30 nos apps escolhidos | sempre | relendo a faixa |
-| Bloquear segundo plano dos apps escolhidos | sempre | relendo o ajuste |
-| Não perturbe | se você ligar | relendo o estado |
-| Encerrar processos em cache | só com pressão real de memória | contando processos |
-| Compactar memória do que continuar aberto | idem, sem aquecimento severo | RAM antes e depois |
+| Restringir execução em segundo plano dos apps selecionados | Durante a sessão de jogo | Lê novamente o AppOp aplicado |
+| Não Perturbe | Somente se o usuário ativar essa opção | Lê novamente o estado do sistema |
+| Restaurar os valores anteriores | Ao sair do jogo, desativar o modo ou encerrar a sessão monitorada | Compara o estado atual com o valor salvo antes da alteração |
 
-Pressão real de memória: aviso de pouca memória do Android, ou PSI do kernel (`/proc/pressure/memory`,
-"some avg10") a partir de 7%. A RAM livre sozinha não dispara nada. É conferida quando o jogo abre.
-No Android 15 emulado o PSI é negado ao shell; aí vale só o aviso do Android.
+O NEON não altera a faixa de espera (standby bucket), não encerra processos em cache e não compacta memória. A RAM continua sob gerenciamento do Android.
 
-Estados de cada operação: CONFIRMADA, PENDENTE, FALHOU ou NÃO SUPORTADA.
+O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas também pode pausar música, downloads, sincronização ou atrasar notificações. Não selecione apps dos quais você depende durante o jogo.
 
-Teclado, telefone, SMS, tela inicial, relógio, o Shizuku e os jogos nunca são limitados.
-Apps limitados podem parar música e downloads em segundo plano e atrasar notificações.
-Não escolha o app que você usa para ouvir música ou receber mensagens.
+## Como configurar
+
+1. Instale e inicie o Shizuku. Após reiniciar o celular, pode ser necessário iniciá-lo novamente.
+2. Abra o NEON e toque em **ATIVAR ESTABILIDADE GAMER**.
+3. Autorize o NEON no Shizuku e conceda o Acesso de uso solicitado pelo Android.
+4. Escolha apenas os aplicativos que aceita restringir enquanto joga.
+5. Abra um jogo reconhecido. Para jogos não identificados automaticamente, use **Adicionar jogo não reconhecido**.
+
+Para encerrar, desative **Estabilidade Gamer**. Use **Restaurar modificações** antes de desinstalar o app ou limpar seus dados. Se o Shizuku parar, a restauração pode ficar pendente até que ele seja iniciado novamente.
+
+## Segurança e limites
+
+- O NEON salva o valor original antes de tentar alterar uma configuração.
+- Depois de aplicar, relê o estado para verificar se o Android aceitou a mudança.
+- Se detectar que outro componente alterou o mesmo valor, evita sobrescrevê-lo automaticamente.
+- Teclado, telefone, SMS, tela inicial, relógio, Shizuku, o próprio NEON e jogos são excluídos da seleção de apps limitáveis.
+- Não há controle direto e suportado de frequência de CPU/GPU, limite de FPS, resolução ou taxa de atualização por este método sem root.
+- O app não promete aumento de FPS, redução de temperatura ou estabilidade garantida. Esses resultados precisam ser avaliados no próprio Moto G34 em uso real.
+- A leitura de FPS baseada no SurfaceFlinger é aproximada e serve como observação, não como prova isolada de desempenho.
+- O diagnóstico registra dados da sessão; ele não significa, por si só, que houve melhoria.
 
 ## Testes
 
-- Lógica: `app/src/test`, roda em todo envio junto com a geração do APK.
-- App completo: `tools/e2e.py` (workflow "Testar o app no Android 15") usa um Android 15 emulado,
-  o Shizuku oficial e um jogo de teste, tocando nos botões. **Não substitui o teste no Moto G34.**
-
-## Limites
-
-- Sem interface suportada para CPU/GPU sem root; baixa latência do Wi-Fi é só para root.
-- O app não compara com e sem otimização: não prova ganho de FPS nem de temperatura.
-- O FPS vem do contador do Android (SurfaceFlinger) e é aproximado.
-- Jogo que não se declara como jogo precisa ser marcado em "Adicionar jogo não reconhecido".
-- O Android pode encerrar o serviço; ao abrir o app, o que sobrou é restaurado.
+- Testes unitários: `app/src/test`.
+- Teste automatizado: `tools/e2e.py`, executado em um emulador Android 15 com Shizuku e um jogo de teste.
+- O emulador valida o fluxo do aplicativo, mas não substitui a verificação no Moto G34 físico.
 
 ## Gerar o APK
 
-Cada envio gera o artefato NeonG34-apk na aba Actions. `app/debug.keystore` é uma chave de teste,
-só para uso pessoal. Versão anterior para recuperação: branch `estavel-2.0`.
+Cada envio válido gera o artefato `NeonG34-apk` na aba Actions do GitHub. `app/debug.keystore` é uma chave de teste para uso pessoal, não uma chave de distribuição pública.
+
+Versão anterior para recuperação: branch `estavel-2.0`.
