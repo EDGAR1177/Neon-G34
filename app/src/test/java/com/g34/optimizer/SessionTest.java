@@ -34,7 +34,7 @@ public class SessionTest {
         Session copy = Session.decode(s.encode());
         assertEquals(0.35f, copy.headroomStart, 0.001f);
         assertEquals(0.25f, copy.headroomEnd, 0.001f);
-        assertEquals(0.25f, copy.headroomMin, 0.001f);
+        assertEquals(0.55f, copy.headroomMax, 0.001f);
         assertTrue(copy.report(Collections.emptyList()).contains("Folga térmica prevista (10 s)"));
     }
 
