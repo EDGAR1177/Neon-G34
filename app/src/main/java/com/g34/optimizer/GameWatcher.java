@@ -20,7 +20,7 @@ import java.util.Map;
  * check() roda sempre na thread do servico, a unica que mexe na sessao aberta.
  */
 final class GameWatcher {
-    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000, MEASURE_MILLIS = 60_000,
+    private static final long LEAVE_MILLIS = 15_000, SAMPLE_MILLIS = 15_000, MEASURE_MILLIS = 300_000,
             RETRY_MILLIS = 60_000;
 
     private final Context context;
@@ -143,7 +143,7 @@ final class GameWatcher {
         session = s;
         loaded = false;
         applied = false;
-        lastMeasure = now - 40_000; // primeira conferencia cedo, por volta de 30 s
+        lastMeasure = now; // leituras pesadas durante o jogo: no maximo uma a cada 5 min
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
             state.addOps(s.start, java.util.Collections.singletonList(
