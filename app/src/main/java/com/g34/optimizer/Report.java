@@ -80,7 +80,7 @@ final class Report {
         line(s, "Otimização habilitada", yes(state.enabled()));
         line(s, "Detecção de jogo e aplicação automática", proof(state, "ok_auto_apply"));
         line(s, "Restauração automática", proof(state, "ok_auto_restore"));
-        line(s, "Modo Performance do jogo (Android)", evidence(state, Engine.GAME_MODE));
+        line(s, "Modo Performance do jogo (Android)", "não é ativado automaticamente: pode elevar consumo e aquecimento");
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
         line(s, "Faixa de espera", evidence(state, Engine.BUCKET));
         line(s, "Encerrar processos em cache", proof(state, "ok_kill"));
