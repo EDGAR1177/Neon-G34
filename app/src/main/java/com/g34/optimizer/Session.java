@@ -191,12 +191,12 @@ final class Session {
     /** So conta o que foi conferido no sistema. RAM livre e FPS nunca entram na conclusao. */
     String conclusion(List<String> ops) {
         if (seconds() < MIN_SECONDS) return "DADOS INSUFICIENTES";
-        if (texts(ops, Ops.APPLY, Ops.CONFIRMED).isEmpty()) return "NENHUMA OTIMIZAÇÃO APLICADA";
+        if (texts(ops, Ops.APPLY, Ops.CONFIRMED).isEmpty()) return "NENHUMA RESTRIÇÃO DE SEGUNDO PLANO APLICADA";
         boolean problems = !texts(ops, Ops.APPLY, Ops.FAILED).isEmpty()
                 || !texts(ops, Ops.APPLY, Ops.PENDING).isEmpty()
                 || !texts(ops, Ops.APPLY, Ops.UNSUPPORTED).isEmpty()
                 || !texts(ops, Ops.CHECK, Ops.FAILED).isEmpty();
-        return problems ? "OTIMIZAÇÕES PARCIALMENTE APLICADAS" : "OTIMIZAÇÕES APLICADAS E VERIFICADAS";
+        return problems ? "RESTRIÇÕES DE SEGUNDO PLANO PARCIALMENTE APLICADAS" : "RESTRIÇÕES DE SEGUNDO PLANO APLICADAS E VERIFICADAS";
     }
 
     private static void block(StringBuilder s, String title, List<String> lines) {
@@ -260,7 +260,7 @@ final class Session {
 
         s.append("\n\nCONCLUSÃO: ").append(conclusion(ops));
         if (thermalWorst >= 3) s.append("\nAquecimento severo foi observado; a compactação não roda nesse estado.");
-        return s.append("\nIsto diz o que foi feito e conferido; não prova ganho de FPS nem de temperatura.\n")
+        return s.append("\nEste app restringe a execucao em segundo plano dos apps escolhidos; nao controla CPU/GPU nem o FPS.\nA confirmacao da restricao nao prova ganho de estabilidade ou temperatura.\n")
                 .toString();
     }
 }
