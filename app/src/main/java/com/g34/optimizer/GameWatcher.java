@@ -149,16 +149,20 @@ final class GameWatcher {
             state.addOps(s.start, java.util.Collections.singletonList(
                     Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado")));
         }
-        AppState.WORKER.execute(() -> {
-            try {
-                new ShizukuDevice(context).startFrames();
-            } catch (Exception e) {
-                String note = "não foi possível iniciar a medição: " + e.getMessage();
-                handler.post(() -> {
-                    if (session == s) s.frameNote = note;
-                });
-            }
-        });
+        // A captura de quadros depende do Shizuku autorizado.
+        // Sem autorização, não inicia uma chamada que já vai falhar.
+        if (ShizukuDevice.authorized()) {
+            AppState.WORKER.execute(() -> {
+                try {
+                    new ShizukuDevice(context).startFrames();
+                } catch (Exception e) {
+                    String note = "não foi possível iniciar a medição: " + e.getMessage();
+                    handler.post(() -> {
+                        if (session == s) s.frameNote = note;
+                    });
+                }
+            });
+        }
     }
 
     private void sample(long now) {
