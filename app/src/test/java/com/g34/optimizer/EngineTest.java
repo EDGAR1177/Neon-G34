@@ -113,6 +113,29 @@ public class EngineTest {
     }
 
     @Test
+    public void displayRefreshExternalChangeIsNeverOverwritten() {
+        String key = Engine.DISPLAY_REFRESH + "sistema";
+        device.values.put(key, "120.0|60.0");
+        assertEquals(Engine.Outcome.APPLIED, engine.add(
+                new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0")).outcome);
+        device.values.put(key, "90.0|60.0");
+        assertEquals(Engine.Outcome.CONFLICT,
+                engine.restore(Engine.DISPLAY_REFRESH + "|sistema", false).outcome);
+        assertEquals("90.0|60.0", device.values.get(key));
+    }
+
+    @Test
+    public void displayRefreshUnsetOriginalCanBeRestored() {
+        String key = Engine.DISPLAY_REFRESH + "sistema";
+        device.values.put(key, "unset|unset");
+        assertEquals(Engine.Outcome.APPLIED, engine.add(
+                new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0")).outcome);
+        assertEquals(Engine.Outcome.RESTORED,
+                engine.restore(Engine.DISPLAY_REFRESH + "|sistema", false).outcome);
+        assertEquals("unset|unset", device.values.get(key));
+    }
+
+    @Test
     public void gamePerformanceModeIsAppliedAndRestored() {
         device.values.put(Engine.GAME_MODE + GAME, "standard|0");
         Engine.Result applied = engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
