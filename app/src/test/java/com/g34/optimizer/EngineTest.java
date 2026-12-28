@@ -82,6 +82,8 @@ public class EngineTest {
         assertTrue(!Ops.needsRetry(Arrays.asList(
                 Ops.line(Ops.APPLY, Ops.UNSUPPORTED, "nao suportado"),
                 Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido"))));
+        assertTrue(!Ops.needsRetry(Arrays.asList(
+                Ops.line(Ops.RESTORE, Ops.FAILED, "alterado por fora para deny; mantido"))));
     }
 
     @Test
