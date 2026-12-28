@@ -90,9 +90,9 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     public String runStorageMaintenance() {
         StringBuilder out = new StringBuilder();
         String trim = run(6000, 30_000, "pm", "trim-caches", "1G");
-        out.append("TRIM DE CACHE (meta: 1 GB livre)\\n").append(trim).append("\\n");
+        out.append("TRIM DE CACHE (meta: 1 GB livre)\n").append(trim).append("\n");
         String dexopt = run(6000, 120_000, "cmd", "package", "bg-dexopt-job");
-        out.append("OTIMIZACAO DEX NATIVA\\n").append(dexopt);
+        out.append("OTIMIZACAO DEX NATIVA\n").append(dexopt);
         return out.toString();
     }
     @Override
