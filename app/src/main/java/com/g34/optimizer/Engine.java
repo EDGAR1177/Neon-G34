@@ -140,7 +140,9 @@ public class Engine {
         Entry previous = map.get(key);
         String current;
         try {
-            String reason = device.unsupported(c.type, c.pkg, c.value);
+            // Uma entrada existente prova que o NEON controla este ajuste. Permite atualizar
+            // apenas o valor aplicado, mantendo o original e as verificacoes de conflito.
+            String reason = previous == null ? device.unsupported(c.type, c.pkg, c.value) : null;
             if (reason != null) {
                 if (previous != null) {
                     Result undone = restore(key, false);
