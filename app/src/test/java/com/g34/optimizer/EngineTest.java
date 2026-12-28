@@ -62,36 +62,30 @@ public class EngineTest {
     private static final String GAME = "com.example.game", APP = "com.example.app";
     private static final String APP_KEY = Engine.BACKGROUND + "|" + APP;
 
-    private void profile(int profile) {
-        engine.apply(Rules.changes(profile, GAME, Arrays.asList(APP), true, false, false));
+    private List<Engine.Result> optimize() {
+        return engine.apply(Rules.changes(GAME, Arrays.asList(APP), false));
     }
 
     private String app() {
         return device.values.getOrDefault(Engine.BACKGROUND + APP, "allow");
     }
 
-    private String mode() {
-        return device.values.getOrDefault(Engine.GAME_MODE + GAME, "standard");
-    }
-
     @Test
-    public void switchingProfilesKeepsTheTrueOriginal() {
-        device.values.put(Engine.GAME_MODE + GAME, "custom");
-        profile(Rules.EXTREME);
-        profile(Rules.ECONOMY);
-        assertEquals("battery", mode());
-        profile(Rules.BALANCED);
-        assertEquals("custom", mode());
+    public void activatingTwiceKeepsTheTrueOriginal() {
+        optimize();
+        optimize();
         assertEquals("ignore", app());
+        assertEquals("30", device.values.get(Engine.BUCKET + APP));
         engine.restoreAll(false);
         assertEquals("allow", app());
+        assertEquals("20", device.values.get(Engine.BUCKET + APP));
         assertTrue(engine.active().isEmpty());
     }
 
     @Test
     public void unreadableValueIsNeverChanged() {
         device.unreadable = true;
-        profile(Rules.EXTREME);
+        optimize();
         assertEquals(0, device.writes);
         assertTrue(engine.active().isEmpty());
     }
@@ -99,22 +93,30 @@ public class EngineTest {
     @Test
     public void brokenStorageBlocksWrites() {
         store.broken = true;
-        profile(Rules.EXTREME);
+        optimize();
         assertEquals(0, device.writes);
     }
 
     @Test
-    public void ignoredWriteIsNotRecordedAsApplied() {
+    public void ignoredWriteIsNeverReportedAsConfirmed() {
         device.ignoreWrites = true;
-        List<Engine.Result> results = engine.apply(Rules.changes(Rules.BALANCED, null, Arrays.asList(APP), true, false, false));
-        assertEquals(Engine.Outcome.SKIPPED, results.get(0).outcome); // faixa: o sistema nao mudou
-        assertEquals(Engine.Outcome.FAILED, results.get(1).outcome);
+        for (Engine.Result r : optimize()) {
+            assertTrue(!Ops.is(Ops.from(r), Ops.APPLY, Ops.CONFIRMED));
+        }
         assertTrue(engine.active().isEmpty());
     }
 
     @Test
+    public void confirmedOperationsAndRestoreHaveTheRightState() {
+        for (Engine.Result r : optimize()) assertTrue(Ops.is(Ops.from(r), Ops.APPLY, Ops.CONFIRMED));
+        for (Engine.Result r : engine.restoreAll(false)) {
+            assertTrue(Ops.is(Ops.from(r), Ops.RESTORE, Ops.CONFIRMED));
+        }
+    }
+
+    @Test
     public void externalChangeIsNotOverwrittenUnlessForced() {
-        profile(Rules.BALANCED);
+        optimize();
         device.values.put(Engine.BACKGROUND + APP, "deny");
         assertEquals(Engine.Outcome.CONFLICT, engine.restore(APP_KEY, false).outcome);
         assertEquals("deny", app());
@@ -123,53 +125,48 @@ public class EngineTest {
     }
 
     @Test
-    public void unsupportedModeUndoesThePreviousProfile() {
-        profile(Rules.ECONOMY);
-        device.noPerformance = true;
-        profile(Rules.EXTREME);
-        assertEquals("standard", mode());
-    }
-
-    @Test
-    public void journalSurvivesANewEngine() {
-        profile(Rules.EXTREME);
+    public void leftoversOfOldProfilesAreRestored() {
+        engine.apply(Arrays.asList(new Engine.Change(Engine.GAME_MODE, GAME, "battery"),
+                new Engine.Change(Engine.WAKE_LOCK, APP, "ignore")));
         new Engine(device, store).restoreAll(false);
-        assertEquals("standard", mode());
-        assertEquals("allow", app());
+        assertEquals("standard", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals("allow", device.values.get(Engine.WAKE_LOCK + APP));
     }
 
     @Test
     public void userValueEqualToTargetIsLeftAlone() {
         device.values.put(Engine.BACKGROUND + APP, "ignore");
-        profile(Rules.BALANCED);
+        optimize();
         engine.restoreAll(false);
         assertEquals("ignore", app());
     }
 
     @Test
     public void discardForgetsWithoutWriting() {
-        profile(Rules.BALANCED);
+        optimize();
         int writes = device.writes;
         engine.discard(APP_KEY);
         engine.discard(Engine.BUCKET + "|" + APP);
-        engine.discard(Engine.WAKE_LOCK + "|" + APP);
-        engine.discard(Engine.RUN_IN_BACKGROUND + "|" + APP);
         assertEquals(writes, device.writes);
         assertTrue(engine.active().isEmpty());
     }
 
     @Test
-    public void profilesAreDifferentAndRespectHeatAndConsent() {
-        assertEquals(4, Rules.changes(Rules.ECONOMY, GAME, Arrays.asList(APP), true, false, false).size());
-        assertEquals(2, Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), true, false, false).size());
-        assertEquals(5, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, false, false).size());
-        assertEquals(4, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), true, false, true).size());
-        assertEquals(4, Rules.changes(Rules.EXTREME, GAME, Arrays.asList(APP), false, false, false).size());
+    public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
+        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false).size());
+        assertEquals(3, Rules.changes(GAME, Arrays.asList(APP), true).size());
+    }
+
+    @Test
+    public void memoryIsOnlyFreedWhenItIsTight() {
+        assertTrue(!Rules.needsMemory(2000, 3700, false));
+        assertTrue(Rules.needsMemory(900, 3700, false));
+        assertTrue(Rules.needsMemory(2000, 3700, true));
     }
 
     @Test
     public void bucketMovedByAndroidIsNotOverwritten() {
-        profile(Rules.ECONOMY);
+        optimize();
         device.values.put(Engine.BUCKET + APP, "10");
         engine.restoreAll(false);
         assertEquals("10", device.values.get(Engine.BUCKET + APP));
@@ -177,29 +174,19 @@ public class EngineTest {
     }
 
     @Test
-    public void memoryActionsDifferByProfile() {
-        assertTrue(!Rules.freesMemory(Rules.ECONOMY));
-        assertTrue(Rules.freesMemory(Rules.BALANCED));
-        assertTrue(Rules.freesAgain(Rules.EXTREME, 400, false, false, 300));
-        assertTrue(!Rules.freesAgain(Rules.EXTREME, 400, false, true, 300));
-        assertTrue(!Rules.freesAgain(Rules.EXTREME, 400, false, false, 60));
-        assertTrue(!Rules.freesAgain(Rules.BALANCED, 400, false, false, 300));
-    }
-
-    @Test
     public void bucketIsNeverLoosened() {
         device.values.put(Engine.BUCKET + APP, "40");
-        profile(Rules.BALANCED);
+        optimize();
         assertEquals("40", device.values.get(Engine.BUCKET + APP));
     }
 
     @Test
     public void doNotDisturbOfTheUserIsKept() {
         device.values.put(Engine.DND + "sistema", "2");
-        engine.apply(Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), false, true, false));
+        engine.apply(Rules.changes(GAME, Arrays.asList(APP), true));
         assertEquals("2", device.values.get(Engine.DND + "sistema"));
         device.values.put(Engine.DND + "sistema", "0");
-        engine.apply(Rules.changes(Rules.BALANCED, GAME, Arrays.asList(APP), false, true, false));
+        engine.apply(Rules.changes(GAME, Arrays.asList(APP), true));
         assertEquals("1", device.values.get(Engine.DND + "sistema"));
         engine.restoreAll(false);
         assertEquals("0", device.values.get(Engine.DND + "sistema"));
@@ -212,6 +199,21 @@ public class EngineTest {
             assertEquals(Engine.Outcome.SKIPPED, r.outcome);
         }
         assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void readsThermalSensors() {
+        String dump = "Cached temperatures:\n\tTemperature{mValue=99.0, mType=3, mName=old, mStatus=0}\n"
+                + "Current temperatures from HAL:\n\tTemperature{mValue=30.8, mType=3, mName=skin, mStatus=0}\n"
+                + "\tTemperature{mValue=41.0, mType=0, mName=cpu0, mStatus=0}\nCurrent cooling devices from HAL:\n";
+        assertEquals("{skin=30.8, cpu0=41.0}", Thermals.parse(dump).toString());
+        assertTrue(Thermals.parse("sem dados").isEmpty());
+    }
+
+    @Test
+    public void knowsPopularGames() {
+        assertTrue(GameList.known("com.roblox.client"));
+        assertTrue(!GameList.known("com.whatsapp"));
     }
 
     @Test

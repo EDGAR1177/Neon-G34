@@ -27,19 +27,58 @@ public class AppState implements Engine.Store {
     }
 
     static boolean supportedModel() {
-        return Build.MODEL.toLowerCase(Locale.ROOT).contains("g34");
+        // ANY_DEVICE so existe na compilacao de teste do emulador.
+        return BuildConfig.ANY_DEVICE || Build.MODEL.toLowerCase(Locale.ROOT).contains("g34");
     }
 
     static String time(long millis) {
         return new SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.ROOT).format(new Date(millis));
     }
 
-    int profile() {
-        return prefs.getInt("active_profile", Rules.NONE);
+    boolean enabled() {
+        return prefs.getBoolean("enabled", false);
     }
 
-    String game() {
-        return prefs.getString("game", "");
+    Set<String> extraGames() {
+        return new HashSet<>(prefs.getStringSet("extra_games", new HashSet<>()));
+    }
+
+    /** Operacoes de uma sessao; inicio 0 = fora de sessao (so vai para o historico). */
+    void addOps(long session, List<String> ops) {
+        synchronized (AppState.class) {
+            for (String op : ops) {
+                String[] p = op.split("\t", 3);
+                if (p.length == 3) history(p[1] + " | " + p[2]);
+                if (session > 0) append("ops", session + "\t" + op, 600);
+            }
+        }
+    }
+
+    List<String> ops(long session) {
+        List<String> out = new ArrayList<>();
+        for (String line : prefs.getString("ops", "").split("\n")) {
+            if (line.startsWith(session + "\t")) out.add(line.substring(line.indexOf('\t') + 1));
+        }
+        return out;
+    }
+
+    /** Pedidos que esperavam o Shizuku deixam de estar pendentes quando sao enviados. */
+    void dropPending(long session) {
+        synchronized (AppState.class) {
+            List<String> kept = new ArrayList<>();
+            for (String line : prefs.getString("ops", "").split("\n")) {
+                if (!line.startsWith(session + "\t" + Ops.APPLY + "\t" + Ops.PENDING)) kept.add(line);
+            }
+            prefs.edit().putString("ops", String.join("\n", kept)).commit();
+        }
+    }
+
+    /** Sessao em curso ou a ultima encerrada. */
+    Session latestSession() {
+        Session open = Session.decode(prefs.getString("session_open", ""));
+        if (open != null) return open;
+        List<Session> list = sessions();
+        return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
     Set<String> backgroundApps() {
@@ -62,7 +101,6 @@ public class AppState implements Engine.Store {
         synchronized (AppState.class) {
             String entry = time(System.currentTimeMillis()) + " " + line.replace('\n', ' ');
             append("history", entry, HISTORY_LIMIT);
-            if (prefs.contains("session_open")) append("session_events", entry, 150);
         }
     }
 
@@ -96,20 +134,6 @@ public class AppState implements Engine.Store {
         synchronized (AppState.class) {
             List<Session> list = sessions();
             list.add(session);
-            saveSessions(list);
-        }
-    }
-
-    /** A restauracao ao sair acontece depois de fechar a sessao: anota nela mesmo assim. */
-    void addToLastSession(List<Engine.Result> results) {
-        synchronized (AppState.class) {
-            List<Session> list = sessions();
-            // Restauracao muito depois (ex.: nova tentativa) nao pertence a essa partida.
-            if (list.isEmpty() || System.currentTimeMillis() - list.get(list.size() - 1).end > 600_000) return;
-            for (Engine.Result r : results) {
-                list.get(list.size() - 1).events.add(time(System.currentTimeMillis()) + " " + r.type + " "
-                        + r.pkg + " " + r.outcome + ": " + r.detail);
-            }
             saveSessions(list);
         }
     }

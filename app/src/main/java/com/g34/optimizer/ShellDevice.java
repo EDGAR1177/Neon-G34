@@ -1,5 +1,7 @@
 package com.g34.optimizer;
 
+import java.util.Map;
+
 /** Leitura e escrita dos ajustes pelo servico shell. Sem Shizuku aqui, para poder testar. */
 abstract class ShellDevice implements Engine.Device {
     abstract IDiagnostics service() throws Exception;
@@ -69,8 +71,12 @@ abstract class ShellDevice implements Engine.Device {
         return new long[]{Long.parseLong(p[0]), Long.parseLong(p[1]), Long.parseLong(p[2])};
     }
 
-    void forceStop(String pkg) throws Exception {
-        text(service().forceStop(pkg));
+    Map<String, Float> thermals() throws Exception {
+        return Thermals.parse(text(service().thermals()));
+    }
+
+    int appProcesses() throws Exception {
+        return Integer.parseInt(text(service().countAppProcesses()).trim());
     }
 
     void startFrames() throws Exception {

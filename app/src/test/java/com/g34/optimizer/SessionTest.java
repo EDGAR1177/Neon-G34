@@ -1,50 +1,66 @@
 package com.g34.optimizer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 public class SessionTest {
     private static final String GAME = "com.roblox.client";
 
-    /** Partida de 10 min com FPS dado. */
-    private static Session match(int minutes, boolean optimized, int fps, int slow) {
+    private static Session match(int minutes, int fps, int slow) {
         long start = 1_000_000;
         Session s = Session.begin(GAME, start, 900, 35f, 0);
         for (int t = 15; t <= minutes * 60; t += 15) s.sample(start + t * 1000L, 800, 38f, 1);
-        s.condition(optimized ? Rules.BALANCED : Rules.NONE, optimized, optimized ? "a" : "");
         s.setFrames(new long[]{fps * 100L, 100_000, slow * (long) fps, 0});
         return s;
     }
 
+    private static String op(String kind, String state) {
+        return Ops.line(kind, state, "item");
+    }
+
     @Test
     public void conclusionOnlyCountsWhatWasConfirmed() {
-        Session s = match(10, false, 55, 3);
-        s.thermalWorst = 1;
-        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion());
-        s.applied.add("segundo_plano a.b ignore: conferido");
-        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion());
-        s.events.add("x faixa_de_espera a.b SKIPPED: faixa original ja mais restrita (45)");
-        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion());
-        s.events.add("x modo_de_jogo g.h SKIPPED: o jogo nao oferece o modo performance");
-        assertEquals("OTIMIZAÇÕES PARCIALMENTE APLICADAS", s.conclusion());
-        s.thermalWorst = 3;
-        assertEquals("PROTEÇÃO TÉRMICA ATIVADA", s.conclusion());
-        assertEquals("DADOS INSUFICIENTES", Session.begin(GAME, 1, 900, 30f, 0).conclusion());
+        Session s = match(10, 55, 3);
+        List<String> ops = new ArrayList<>();
+        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion(ops));
+        ops.add(op(Ops.NOTHING, Ops.CONFIRMED));
+        assertEquals("NENHUMA OTIMIZAÇÃO APLICADA", s.conclusion(ops));
+        ops.add(op(Ops.APPLY, Ops.CONFIRMED));
+        ops.add(op(Ops.CHECK, Ops.CONFIRMED));
+        assertEquals("OTIMIZAÇÕES APLICADAS E VERIFICADAS", s.conclusion(ops));
+        for (String state : new String[]{Ops.FAILED, Ops.PENDING, Ops.UNSUPPORTED}) {
+            List<String> partial = new ArrayList<>(ops);
+            partial.add(op(Ops.APPLY, state));
+            assertEquals("OTIMIZAÇÕES PARCIALMENTE APLICADAS", s.conclusion(partial));
+        }
+        assertEquals("DADOS INSUFICIENTES", Session.begin(GAME, 1, 900, 30f, 0).conclusion(ops));
     }
 
     @Test
     public void survivesStorageAndMarksGaps() {
-        Session s = match(10, true, 55, 3);
+        Session s = match(10, 55, 3);
+        s.addSensors(Collections.singletonMap("skin", 39.5f));
+        s.addSensors(Collections.singletonMap("skin", 37f));
+        s.addAppProcesses(40);
+        s.addAppProcesses(33);
         s.sample(s.lastSample + 120_000, 700, 40f, 3);
         Session copy = Session.decode(s.encode());
         assertEquals(1, copy.gaps);
         assertEquals(3, copy.thermalWorst);
-        assertEquals(s.report(), copy.report());
-        assertTrue(copy.report().contains("CONCLUSÃO: "));
-        copy.condition(Rules.BALANCED, true, "a;b");
-        assertTrue(copy.mixed);
+        List<String> ops = Arrays.asList(op(Ops.APPLY, Ops.CONFIRMED), op(Ops.RESTORE, Ops.CONFIRMED));
+        assertEquals(s.report(ops), copy.report(ops));
+        assertTrue(copy.report(ops).contains("skin: 39.5 C"));
+        assertTrue(copy.report(ops).contains("Confirmadas: 1"));
+        assertTrue(copy.report(ops).contains("primeira leitura 40, última 33"));
+        assertNull(Session.decode("g=a.b\nm=formato antigo"));
     }
 
     /** Saida real do "dumpsys SurfaceFlinger --timestats" no Android 15. O Android informou 19.058 FPS. */

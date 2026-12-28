@@ -22,5 +22,6 @@ interface IDiagnostics {
     String getDnd() = 17;
     String setDnd(String value) = 18;
     String compact(String pkg) = 19;
-    String forceStop(String pkg) = 20;
+    String thermals() = 20;
+    String countAppProcesses() = 21;
 }

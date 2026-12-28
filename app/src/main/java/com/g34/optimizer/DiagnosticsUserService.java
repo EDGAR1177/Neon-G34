@@ -20,11 +20,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         StringBuilder out = new StringBuilder();
         append(out, "getprop", "ro.product.model");
         append(out, "getprop", "ro.build.version.release");
-        append(out, "cmd", "game"); // sem argumentos: mostra a ajuda
         if (Rules.validPackage(game)) {
-            append(out, "cmd", "game", "list-modes", game);
-            append(out, "cmd", "game", "list-configs", game);
-            append(out, "device_config", "get", "game_overlay", game);
             append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
         }
         append(out, "dumpsys", "thermalservice");
@@ -182,9 +178,20 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     @Override
-    public String forceStop(String pkg) {
-        check(pkg);
-        return run("am", "force-stop", pkg);
+    public String thermals() {
+        return run(60_000, "dumpsys", "thermalservice");
+    }
+
+    /** Quantos processos pertencem a apps (usuario u0_a...). */
+    @Override
+    public String countAppProcesses() {
+        String all = run(500_000, "ps", "-A", "-o", "USER,NAME");
+        if (!all.startsWith("0\n")) return all;
+        int count = 0;
+        for (String line : all.split("\n")) {
+            if (line.matches("\\s*u\\d+_a\\d+\\s+.*")) count++;
+        }
+        return "0\n" + count;
     }
 
     /** {nome, RSS em KB} dos processos do pacote, ou null se o "ps" falhar. */

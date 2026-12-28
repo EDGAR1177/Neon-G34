@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Perfis e interpretacao das respostas do Android. Sem dependencias do Android. */
+/** Regras do modo unico, "Estabilidade Gamer". Sem Android, para testar. */
 public final class Rules {
-    public static final int NONE = 0, ECONOMY = 1, BALANCED = 2, EXTREME = 3;
+    public static final String MODE = "Estabilidade Gamer";
+
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
     private static final Pattern CURRENT_MODE =
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
@@ -16,50 +17,22 @@ public final class Rules {
 
     private Rules() { }
 
-    public static String name(int profile) {
-        switch (profile) {
-            case ECONOMY: return "Economia de bateria";
-            case BALANCED: return "Equilibrado";
-            case EXTREME: return "Extreme";
-            default: return "Nenhum";
-        }
-    }
-
-    public static int monitorSeconds(int profile) {
-        return profile == ECONOMY ? 60 : profile == EXTREME ? 20 : 30;
-    }
-
-    /** gameMode e dnd = usuario autorizou; hot = aquecimento severo. */
-    public static List<Engine.Change> changes(int profile, String game, Collection<String> apps,
-            boolean gameMode, boolean dnd, boolean hot) {
+    /** Faixa 30 ("frequent") e bloqueio de segundo plano nos apps escolhidos; Nao perturbe se autorizado. */
+    public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
         List<Engine.Change> list = new ArrayList<>();
-        if (profile == NONE) return list;
-        String bucket = profile == BALANCED ? "30" : "40"; // 30 = frequent, 40 = rare
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             // A faixa vai antes do bloqueio, que pode trava-la.
-            list.add(new Engine.Change(Engine.BUCKET, app, bucket));
+            list.add(new Engine.Change(Engine.BUCKET, app, "30"));
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
-            if (profile != BALANCED) list.add(new Engine.Change(Engine.WAKE_LOCK, app, "ignore"));
-            if (profile == EXTREME) list.add(new Engine.Change(Engine.RUN_IN_BACKGROUND, app, "ignore"));
         }
-        if (gameMode && validPackage(game) && profile != BALANCED && !(hot && profile == EXTREME)) {
-            list.add(new Engine.Change(Engine.GAME_MODE, game, profile == ECONOMY ? "battery" : "performance"));
-        }
-        if (dnd && profile != ECONOMY && validPackage(game)) {
-            list.add(new Engine.Change(Engine.DND, "sistema", "1"));
-        }
+        if (dnd) list.add(new Engine.Change(Engine.DND, "sistema", "1"));
         return list;
     }
 
-    /** Equilibrado e Extreme liberam a memoria dos apps escolhidos ao ativar. */
-    public static boolean freesMemory(int profile) {
-        return profile == BALANCED || profile == EXTREME;
-    }
-
-    /** So o Extreme repete durante o jogo: memoria apertada, sem calor severo, a cada 5 min no maximo. */
-    public static boolean freesAgain(int profile, long freeMb, boolean lowMemory, boolean hot, long seconds) {
-        return profile == EXTREME && !hot && seconds >= 300 && (lowMemory || freeMb < 600);
+    /** So encerra e compacta quando a memoria esta apertada: menos de 40% livre ou aviso do Android. */
+    public static boolean needsMemory(long freeMb, long totalMb, boolean low) {
+        return low || freeMb * 100 < totalMb * 40;
     }
 
     /** Saida de "am get-standby-bucket PKG": um numero conhecido. */

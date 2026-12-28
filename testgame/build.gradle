@@ -1,0 +1,28 @@
+// Um "jogo" e um app de fundo, usados apenas pelo teste no emulador. Nao vao no APK do Neon G34.
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.neonx.test'
+    compileSdk 35
+    defaultConfig {
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName '1'
+    }
+    flavorDimensions 'kind'
+    productFlavors {
+        game {
+            applicationId 'com.neonx.testgame'
+            manifestPlaceholders = [label: 'Jogo Teste', category: 'game']
+        }
+        bg {
+            applicationId 'com.neonx.testbg'
+            manifestPlaceholders = [label: 'Fundo Teste', category: 'productivity']
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

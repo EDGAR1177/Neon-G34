@@ -7,8 +7,9 @@ android {
         applicationId 'com.g34.optimizer'
         minSdk 30
         targetSdk 35
-        versionCode 12
-        versionName '2.0-beta'
+        versionCode 13
+        versionName '3.0-fase1'
+        buildConfigField 'boolean', 'ANY_DEVICE', project.hasProperty('probe') ? 'true' : 'false'
     }
     // Chave de teste fixa: permite atualizar sem desinstalar e perder o registro de restauracao.
     signingConfigs {
@@ -19,9 +20,10 @@ android {
             keyPassword 'android'
         }
     }
-    buildFeatures { aidl true }
-    // So para o teste no emulador: gradle assembleDebug -Pprobe
-    if (project.hasProperty('probe')) sourceSets.main.java.srcDir 'src/probe/java'
+    buildFeatures {
+        aidl true
+        buildConfig true
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
