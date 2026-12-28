@@ -227,7 +227,7 @@ public class MainActivity extends Activity {
         }
         state.prefs.edit().putBoolean("enabled", true).remove("service_error").apply();
         startService();
-        message.setText("Habilitado. Abra um jogo: as operações só rodam com o jogo na frente.");
+        message.setText("Habilitado. No Roblox, o NEON tentará aplicar limite de 60 FPS pelo Game Mode, sem reduzir a resolução. Isso depende do suporte do Android; se não for seguro, mantém as configurações originais. As operações só rodam com o jogo na frente.");
         refresh();
     }
 
