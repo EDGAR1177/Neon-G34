@@ -160,7 +160,7 @@ public class EngineTest {
         engine.apply(Arrays.asList(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"),
                 new Engine.Change(Engine.WAKE_LOCK, APP, "ignore")));
         new Engine(device, store).restoreAll(false);
-        assertEquals("standard", device.values.get(Engine.GAME_MODE + GAME));
+        assertEquals("standard|0", device.values.get(Engine.GAME_MODE + GAME));
         assertEquals("allow", device.values.get(Engine.WAKE_LOCK + APP));
     }
 
