@@ -33,18 +33,8 @@ final class Optimizer {
         Set<String> apps = state.backgroundApps();
         apps.removeIf(pkg -> essential(context, pkg) || Games.isGame(context, state, pkg) || pkg.equals(game));
         List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false));
-        MonitorService.Reading reading = MonitorService.read(context);
-        boolean thermalGuard = reading.thermal >= android.os.PowerManager.THERMAL_STATUS_MODERATE
-                || reading.batteryC >= 42f;
-        if (thermalGuard) {
-            changes.removeIf(change -> change.type.equals(Engine.GAME_MODE));
-        }
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
-        if (thermalGuard) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
-                    "modo Performance não ativado: proteção térmica (" + MonitorService.thermalName(reading.thermal) + ")"));
-        }
         for (Engine.Result r : results) ops.add(Ops.from(r));
         if (apps.isEmpty()) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido para limitar"));
