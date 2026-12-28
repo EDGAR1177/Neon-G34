@@ -4,17 +4,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.os.PowerManager;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 
 /** O motor. Devolve cada operacao com o seu estado. Chamar somente em AppState.WORKER. */
@@ -43,90 +38,10 @@ final class Optimizer {
         for (Engine.Result r : results) ops.add(Ops.from(r));
         if (apps.isEmpty()) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido para limitar"));
-        } else {
-            freeMemory(context, device, state, apps, ops);
         }
+        // Nao encerra processos em cache nem compacta apps durante o jogo.
+        // Essas tarefas consomem CPU e podem provocar recargas; a RAM fica sob gestao do Android.
         return ops;
-    }
-
-    /**
-     * So com pressao real de memoria: encerra o que esta em cache nos apps escolhidos e compacta o que o Android
-     * mantiver. Conta antes e depois.
-     */
-    private static void freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps,
-            List<String> ops) {
-        MonitorService.Reading r = MonitorService.read(context);
-        double psi = device.memoryPressure();
-        // So no emulador de teste (ANY_DEVICE): simula o PSI, que nao da para provocar de forma confiavel.
-        if (BuildConfig.ANY_DEVICE) {
-            String fake = Settings.Global.getString(context.getContentResolver(), "neonx_test_psi");
-            if (fake != null) psi = Double.parseDouble(fake);
-        }
-        String signals = "aviso de pouca memória do Android: " + (r.lowMemory ? "sim" : "não") + "; PSI: "
-                + (Double.isNaN(psi) ? "indisponível" : String.format(Locale.ROOT, "%.2f%%", psi));
-        // Nao iniciar tarefas extras de memoria enquanto o aparelho ja esta aquecendo.
-        // Encerrar processos e compactar RAM tambem consome CPU; o Android gerencia a memoria sob calor.
-        boolean thermalGuard = Rules.suspendMemoryWork(r.thermal, r.batteryC);
-        if (thermalGuard) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
-                    "limpeza de memoria suspensa por temperatura (" + MonitorService.thermalName(r.thermal)
-                            + ", bateria " + (Float.isNaN(r.batteryC) ? "indisponivel"
-                                    : String.format(Locale.ROOT, "%.1f C", r.batteryC))
-                            + "): nenhum processo encerrado ou compactado"));
-            return;
-        }
-        if (!Rules.memoryPressure(r.lowMemory, psi)) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "sem pressão de memória (" + signals
-                    + "): nada encerrado nem compactado"));
-            return;
-        }
-        ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "pressão de memória detectada (" + signals + ")"));
-        boolean hot = r.thermal >= PowerManager.THERMAL_STATUS_SEVERE;
-        Map<String, Integer> running = new LinkedHashMap<>();
-        for (String pkg : apps) {
-            try {
-                int count = device.processes(pkg);
-                if (count == 0) {
-                    ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, pkg + " nao estava na memoria"));
-                    continue;
-                }
-                device.killCached(pkg);
-                running.put(pkg, count);
-            } catch (Exception e) {
-                ops.add(Ops.line(Ops.APPLY, Ops.FAILED, "encerrar cache " + pkg + ": " + e.getMessage()));
-            }
-        }
-        if (!running.isEmpty()) SystemClock.sleep(700);
-        int closed = 0, compacted = 0;
-        for (Map.Entry<String, Integer> app : running.entrySet()) {
-            String pkg = app.getKey();
-            try {
-                int left = device.processes(pkg);
-                if (app.getValue() > left) {
-                    closed += app.getValue() - left;
-                    ops.add(Ops.line(Ops.APPLY, Ops.CONFIRMED, "encerrar cache " + pkg + ": "
-                            + (app.getValue() - left) + " processo(s) encerrado(s)"));
-                }
-                if (left == 0) continue;
-                if (hot) {
-                    ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, pkg + " mantido: aquecimento severo, sem compactar"));
-                    continue;
-                }
-                long[] result = device.compact(pkg);
-                if (result[1] - result[2] >= 5 * 1024) { // menos de 5 MB e oscilacao normal
-                    compacted++;
-                    ops.add(Ops.line(Ops.APPLY, Ops.CONFIRMED, "compactar " + pkg + ": " + result[1] / 1024
-                            + " -> " + result[2] / 1024 + " MB em RAM"));
-                } else {
-                    ops.add(Ops.line(Ops.APPLY, Ops.FAILED, "compactar " + pkg + ": sem reducao medida"));
-                }
-            } catch (Exception e) {
-                ops.add(Ops.line(Ops.APPLY, Ops.FAILED, "liberar " + pkg + ": " + e.getMessage()));
-            }
-        }
-        String when = AppState.time(System.currentTimeMillis());
-        if (closed > 0) state.prefs.edit().putString("ok_kill", when).apply();
-        if (compacted > 0) state.prefs.edit().putString("ok_compact", when).apply();
     }
 
     static List<String> restore(Context context, boolean force) {
