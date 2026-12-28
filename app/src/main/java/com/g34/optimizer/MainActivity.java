@@ -169,7 +169,7 @@ public class MainActivity extends Activity {
         if (latest != null) {
             for (String op : state.ops(latest.start)) if (Ops.is(op, Ops.APPLY, Ops.CONFIRMED)) confirmed++;
         }
-        statusState.setText("Otimização: " + (enabled ? "habilitada" : "desativada")
+        statusState.setText("Monitoramento: " + (enabled ? "ativo" : "desativado")
                 + "\nJogo detectado: " + (open == null ? "nenhum" : Games.label(this, open.game))
                 + "\nOperações em execução: " + (state.prefs.getBoolean("running_ops", false) ? "sim" : "não")
                 + "\nOperações confirmadas (" + (open == null ? "última sessão" : "sessão atual") + "): "
