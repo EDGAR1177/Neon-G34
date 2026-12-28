@@ -33,6 +33,38 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     @Override
+    public String getDisplayRefresh() {
+        String peak = run("settings", "get", "system", "peak_refresh_rate");
+        String min = run("settings", "get", "system", "min_refresh_rate");
+        if (!peak.startsWith("0\n") || !min.startsWith("0\n")) return "-1\nnao foi possivel ler a taxa de atualizacao";
+        return "0\n" + normalizeSetting(peak.substring(2)) + "|" + normalizeSetting(min.substring(2));
+    }
+
+    @Override
+    public String setDisplayRefresh(String value) {
+        String[] parts = value.split("\\|", -1);
+        if (parts.length != 2 || !validRefresh(parts[0]) || !validRefresh(parts[1]))
+            throw new IllegalArgumentException("taxa de atualizacao invalida");
+        String peak = putOrDeleteSetting("peak_refresh_rate", parts[0]);
+        if (!peak.startsWith("0\n")) return peak;
+        return putOrDeleteSetting("min_refresh_rate", parts[1]);
+    }
+
+    private static String normalizeSetting(String value) {
+        String v = value.trim();
+        return v.isEmpty() || v.equals("null") ? "unset" : v;
+    }
+
+    private static boolean validRefresh(String value) {
+        return value.equals("unset") || value.matches("(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\.[0-9]+)?");
+    }
+
+    private String putOrDeleteSetting(String key, String value) {
+        return value.equals("unset") ? run("settings", "delete", "system", key)
+                : run("settings", "put", "system", key, value);
+    }
+
+    @Override
     public String getBackground(String pkg) {
         check(pkg);
         return run("cmd", "appops", "get", pkg, "RUN_ANY_IN_BACKGROUND");
