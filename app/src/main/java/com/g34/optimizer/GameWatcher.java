@@ -104,6 +104,19 @@ final class GameWatcher {
                 state.dropPending(s.start);
                 List<String> ops = Optimizer.apply(context, s.game);
                 state.addOps(s.start, ops);
+                if ("com.roblox.client".equals(s.game)) {
+                    String confirmedFps = "";
+                    for (Engine.Entry entry : new Engine(new ShizukuDevice(context), state).active()) {
+                        if (Engine.GAME_MODE.equals(entry.type) && s.game.equals(entry.pkg)
+                                && "APLICADO".equals(entry.state)) {
+                            if ("custom|45".equals(entry.applied)) confirmedFps = "45";
+                            else if ("custom|60".equals(entry.applied)) confirmedFps = "60";
+                            break;
+                        }
+                    }
+                    thermalFps = confirmedFps;
+                    state.prefs.edit().putString("thermal_fps", confirmedFps).apply();
+                }
                 retry = Ops.needsRetry(ops);
                 if (!retry) {
                     applied = true;
@@ -228,8 +241,8 @@ final class GameWatcher {
         loaded = false;
         applied = false;
         coolReadings = 0;
-        thermalFps = "60";
-        state.prefs.edit().putString("thermal_fps", "60").apply();
+        thermalFps = "";
+        state.prefs.edit().putString("thermal_fps", "").apply();
         lastThermalAttempt = 0;
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
