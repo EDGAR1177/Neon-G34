@@ -259,7 +259,7 @@ final class Session {
         }
 
         s.append("\n\nCONCLUSÃO: ").append(conclusion(ops));
-        if (thermalWorst >= 3) s.append("\nAquecimento severo foi observado; a compactação não roda nesse estado.");
+        if (thermalWorst >= 3) s.append("\nEstado térmico severo observado; o Android pode reduzir o desempenho para controlar a temperatura.");
         return s.append("\nEste app restringe a execucao em segundo plano dos apps escolhidos; nao controla CPU/GPU nem o FPS.\nA confirmacao da restricao nao prova ganho de estabilidade ou temperatura.\n")
                 .toString();
     }
