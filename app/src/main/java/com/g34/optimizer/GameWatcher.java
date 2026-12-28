@@ -28,10 +28,10 @@ final class GameWatcher {
     private final Handler handler;
     private String foreground = "";
     private long lastQuery = System.currentTimeMillis() - 3_600_000;
-    private long leftAt, lastMeasure, lastRestore;
+    private long leftAt, lastMeasure, lastRestore, lastApplyAttempt;
     private boolean loaded, applied;
     private volatile boolean busy;
-    private Session session;
+    private volatile Session session;
 
     GameWatcher(Context context, AppState state, Handler handler) {
         this.context = context;
@@ -85,24 +85,38 @@ final class GameWatcher {
     }
 
     private void applyOnce() {
-        if (applied || busy || !ShizukuDevice.authorized()) return;
-        applied = true;
+        long now = System.currentTimeMillis();
+        if (applied || busy || now - lastApplyAttempt < RETRY_MILLIS || !ShizukuDevice.authorized()) return;
         Session s = session;
+        if (s == null) return;
+        lastApplyAttempt = now;
         submit(() -> {
-            if (!state.enabled()) return; // desativado enquanto esperava na fila
+            if (!state.enabled() || session != s) return;
             state.prefs.edit().putBoolean("running_ops", true).apply();
+            boolean retry = false;
             try {
                 state.dropPending(s.start);
                 List<String> ops = Optimizer.apply(context, s.game);
                 state.addOps(s.start, ops);
-                for (String op : ops) {
-                    if (Ops.is(op, Ops.APPLY, Ops.CONFIRMED)) {
-                        state.prefs.edit().putString("ok_auto_apply", AppState.time(System.currentTimeMillis()))
-                                .apply();
-                        break;
+                retry = Ops.needsRetry(ops);
+                if (!retry) {
+                    applied = true;
+                    for (String op : ops) {
+                        if (Ops.is(op, Ops.APPLY, Ops.CONFIRMED)) {
+                            state.prefs.edit().putString("ok_auto_apply",
+                                    AppState.time(System.currentTimeMillis())).apply();
+                            break;
+                        }
                     }
                 }
+            } catch (RuntimeException e) {
+                retry = true;
+                state.prefs.edit().putString("service_error", e.toString()).apply();
             } finally {
+                if (retry) {
+                    applied = false;
+                    lastApplyAttempt = System.currentTimeMillis();
+                }
                 state.prefs.edit().putBoolean("running_ops", false).apply();
             }
         });
@@ -143,6 +157,7 @@ final class GameWatcher {
         session = s;
         loaded = false;
         applied = false;
+        lastApplyAttempt = 0;
         lastMeasure = now; // leituras pesadas durante o jogo: no maximo uma a cada 5 min
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
