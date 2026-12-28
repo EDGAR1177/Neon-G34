@@ -224,7 +224,7 @@ first = report()
 print("----- RELATORIO -----\n" + first + "\n----- FIM -----")
 for part in ["Android", "Shizuku", GAME, "Duração", "Solicitadas", "Confirmadas", "CONCLUSÃO"]:
     check("9 relatorio contem " + part, part in first)
-check("8 FPS medido", "Origem do FPS: MEDIDO" in first)
+check("8 FPS nao instrumentado durante otimizacao", "FPS, slow frames e travamentos: NÃO MEDIDOS" in first and "Origem do FPS: MEDIDO" not in first)
 check("8 sensores termicos lidos", "Sensores térmicos (máximos): \n" in first)
 
 # 11. Shizuku cai durante o jogo
