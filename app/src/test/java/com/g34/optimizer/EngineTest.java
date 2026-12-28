@@ -185,12 +185,12 @@ public class EngineTest {
 
     @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
-        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false).size());
-        assertEquals(3, Rules.changes(GAME, Arrays.asList(APP), true).size());
-        Engine.Change gameMode = Rules.changes(GAME, Arrays.asList(APP), false).get(0);
-        assertEquals(Engine.GAME_MODE, gameMode.type);
-        assertEquals(GAME, gameMode.pkg);
-        assertEquals("performance", gameMode.value);
+        List<Engine.Change> normal = Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false);
+        assertEquals(1, normal.size());
+        assertEquals(Engine.BACKGROUND, normal.get(0).type);
+        assertEquals(APP, normal.get(0).pkg);
+        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP), true).size());
+        for (Engine.Change change : normal) assertTrue(!change.type.equals(Engine.GAME_MODE));
     }
 
 
