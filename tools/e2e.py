@@ -35,6 +35,13 @@ def screen():
     return "\n".join(n.get("text") for n in nodes() if n.get("text"))
 
 
+def swipe(start, end):
+    """Rolagem proporcional ao tamanho da tela do emulador."""
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1])
+    sh(f"input swipe {w // 2} {int(h * start)} {w // 2} {int(h * end)} 300")
+    time.sleep(1)
+
+
 def tap(text, scroll=True, wait=2):
     """Toca no primeiro elemento cujo texto contem 'text' (sem diferenciar maiusculas)."""
     for attempt in range(7):
@@ -46,18 +53,17 @@ def tap(text, scroll=True, wait=2):
                 return True
         if not scroll:
             time.sleep(1)
-        elif attempt < 3:
-            sh("input swipe 500 1600 500 600 300")
+        elif attempt < 4:
+            swipe(0.75, 0.35)
         else:
-            sh("input swipe 500 600 500 1600 300")
+            swipe(0.35, 0.75)
     print(f"(nao achei '{text}' na tela)\n{screen()}", flush=True)
     return False
 
 
 def top():
     for _ in range(4):
-        sh("input swipe 500 500 500 1900 100")
-    time.sleep(1)
+        swipe(0.3, 0.9)
 
 
 def open_app():
@@ -119,6 +125,7 @@ def status():
 
 # 1. Instalacao e inicializacao
 adb("wait-for-device")
+print("TELA:", sh("wm size"), sh("wm density"))
 sh("settings put system screen_off_timeout 1800000")
 shizuku_apk = glob.glob("shizuku/*.apk")[0]
 for apk in [shizuku_apk, "app/build/outputs/apk/debug/app-debug.apk",
