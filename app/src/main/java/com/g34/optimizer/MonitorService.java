@@ -23,6 +23,7 @@ import java.util.Locale;
 public class MonitorService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "monitor";
+    private static final long WATCH_INTERVAL_MS = 5_000, STATUS_INTERVAL_MS = 30_000;
     private HandlerThread thread;
     private Handler handler;
     private AppState state;
@@ -37,7 +38,7 @@ public class MonitorService extends Service {
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", e.toString()).apply();
             }
-            handler.postDelayed(this, 3000);
+            handler.postDelayed(this, WATCH_INTERVAL_MS);
         }
     };
 
@@ -60,7 +61,7 @@ public class MonitorService extends Service {
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", e.toString()).apply();
             }
-            handler.postDelayed(this, 15_000);
+            handler.postDelayed(this, STATUS_INTERVAL_MS);
         }
     };
 
