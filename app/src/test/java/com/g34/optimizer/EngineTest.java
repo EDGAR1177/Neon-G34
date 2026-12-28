@@ -220,6 +220,7 @@ public class EngineTest {
         engine.discard(APP_KEY);
         engine.discard(Engine.BUCKET + "|" + APP);
         engine.discard(Engine.GAME_MODE + "|" + GAME);
+        engine.discard(Engine.DISPLAY_REFRESH + "|sistema");
         assertEquals(writes, device.writes);
         assertTrue(engine.active().isEmpty());
     }
@@ -227,16 +228,18 @@ public class EngineTest {
     @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
         List<Engine.Change> normal = Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false);
-        assertEquals(2, normal.size());
-        boolean hasBackground = false, hasDisplayLimit = false;
+        assertEquals(3, normal.size());
+        boolean hasBackground = false, hasDisplayLimit = false, hasGameLimit = false;
         for (Engine.Change change : normal) {
             if (change.type.equals(Engine.BACKGROUND) && change.pkg.equals(APP)) hasBackground = true;
             if (change.type.equals(Engine.DISPLAY_REFRESH) && change.value.equals("60.0|60.0")) hasDisplayLimit = true;
-            assertTrue(!change.type.equals(Engine.GAME_MODE));
+            if (change.type.equals(Engine.GAME_MODE) && change.pkg.equals(GAME)
+                    && change.value.equals("custom|60")) hasGameLimit = true;
         }
         assertTrue(hasBackground);
         assertTrue(hasDisplayLimit);
-        assertEquals(3, Rules.changes(GAME, Arrays.asList(APP), true).size());
+        assertTrue(hasGameLimit);
+        assertEquals(4, Rules.changes(GAME, Arrays.asList(APP), true).size());
     }
 
 
