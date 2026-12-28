@@ -87,12 +87,15 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
 
     /** Manutencao manual: nao roda durante sessao de jogo. */
     @Override
-    public String runStorageMaintenance() {
+    public String runStorageMaintenance(String gamePackage) {
+        check(gamePackage);
         StringBuilder out = new StringBuilder();
         String trim = run(6000, 30_000, "pm", "trim-caches", "1G");
         out.append("TRIM DE CACHE (meta: 1 GB livre)\n").append(trim).append("\n");
         String dexopt = run(6000, 120_000, "cmd", "package", "bg-dexopt-job");
-        out.append("OTIMIZACAO DEX NATIVA\n").append(dexopt);
+        out.append("OTIMIZACAO DEX NATIVA\n").append(dexopt).append("\n");
+        String compile = run(6000, 180_000, "cmd", "package", "compile", "-m", "speed", gamePackage);
+        out.append("COMPILACAO DO JOGO ").append(gamePackage).append("\n").append(compile);
         return out.toString();
     }
     @Override
