@@ -64,7 +64,7 @@ abstract class ShellDevice implements Engine.Device {
                     || !state[1].matches("0|45|60")) throw fail("estado de Game Mode invalido");
             if (state[0].equals("custom") && state[1].matches("45|60")) {
                 // Android aplica o modo custom ao executar "cmd game set".
-                text(service().setGameModeFps(pkg, "60"));
+                text(service().setGameModeFps(pkg, state[1]));
             } else {
                 // O reset sem --mode remove somente overrides do usuario; a preflight exige
                 // que nao existam overrides anteriores, preservando as configuracoes OEM.
