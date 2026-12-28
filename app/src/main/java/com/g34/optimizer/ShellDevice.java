@@ -144,7 +144,7 @@ abstract class ShellDevice implements Engine.Device {
         if (Rules.hasCustomConfig(configs)) {
             return "ja existe uma configuracao personalizada do jogo; mantida";
         }
-        return Rules.modeAvailable(modes, value) ? null : "o jogo nao oferece o modo " + value;
+        return "custom|60".equals(value) ? null : "modo personalizado solicitado invalido";
     }
 
     private static String shortText(String text) {
