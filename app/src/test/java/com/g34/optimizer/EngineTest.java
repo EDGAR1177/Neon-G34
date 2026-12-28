@@ -302,6 +302,8 @@ public class EngineTest {
         assertEquals("standard", Rules.parseCurrentMode(modes));
         assertTrue(Rules.modeAvailable(modes, "performance"));
         assertTrue(!Rules.modeAvailable(modes, "battery"));
+        String customModes = "a.b current mode: standard, available game modes: [standard,performance,battery,custom]";
+        assertTrue(Rules.modeAvailable(customModes, "custom"));
         assertNull(Rules.parseCurrentMode("Game mode not supported"));
     }
 }
