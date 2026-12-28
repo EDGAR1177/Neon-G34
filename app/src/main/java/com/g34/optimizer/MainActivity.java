@@ -295,16 +295,15 @@ public class MainActivity extends Activity {
             if (!Games.isGame(this, state, app.pkg) && !Optimizer.essential(this, app.pkg)) list.add(app);
         }
         Set<String> chosen = state.backgroundApps();
-        boolean first = !state.prefs.contains("apps");
         String[] names = new String[list.size()];
         boolean[] marked = new boolean[list.size()];
         for (int i = 0; i < names.length; i++) {
             names[i] = list.get(i).label;
-            if (first && Suggest.heavy(list.get(i).pkg)) chosen.add(list.get(i).pkg);
+            // Nenhum app e selecionado automaticamente: o usuario decide o que pode ficar limitado.
             marked[i] = chosen.contains(list.get(i).pkg);
         }
         // Sem setMessage: ele esconderia a lista.
-        new AlertDialog.Builder(this).setTitle("Limitar (música, downloads e avisos desses apps podem parar)")
+        new AlertDialog.Builder(this).setTitle("Escolha manualmente (música, downloads e avisos podem parar)")
                 .setMultiChoiceItems(names, marked, (d, i, on) -> {
                     if (on) chosen.add(list.get(i).pkg);
                     else chosen.remove(list.get(i).pkg);
