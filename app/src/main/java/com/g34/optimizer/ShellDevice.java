@@ -40,6 +40,10 @@ abstract class ShellDevice implements Engine.Device {
         } else if (type.equals(Engine.BUCKET)) {
             output = text(service().getBucket(pkg));
             value = Rules.parseBucket(output);
+        } else if (type.equals(Engine.DISPLAY_REFRESH)) {
+            output = text(service().getDisplayRefresh());
+            value = output.trim().matches("(?s)(?:unset|[0-9]+(?:\\.[0-9]+)?)\\|(?:unset|[0-9]+(?:\\.[0-9]+)?)")
+                    ? output.trim() : null;
         } else if (type.equals(Engine.GAME_MODE)) {
             String modes = text(service().listModes(pkg));
             String configs = text(service().listConfigs(pkg));
@@ -58,6 +62,7 @@ abstract class ShellDevice implements Engine.Device {
         else if (type.equals(Engine.DND)) text(service().setDnd(value));
         else if (type.equals(Engine.BACKGROUND)) text(service().setBackground(pkg, value));
         else if (type.equals(Engine.BUCKET)) text(service().setBucket(pkg, value));
+        else if (type.equals(Engine.DISPLAY_REFRESH)) text(service().setDisplayRefresh(value));
         else if (type.equals(Engine.GAME_MODE)) {
             String[] state = value.split("\\|", -1);
             if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
