@@ -134,7 +134,9 @@ public class EngineTest {
     public void externalChangeIsNotOverwrittenUnlessForced() {
         optimize();
         device.values.put(Engine.BACKGROUND + APP, "deny");
-        assertEquals(Engine.Outcome.CONFLICT, engine.restore(APP_KEY, false).outcome);
+        Engine.Result conflict = engine.restore(APP_KEY, false);
+        assertEquals(Engine.Outcome.CONFLICT, conflict.outcome);
+        assertTrue(!Ops.needsRetry(Arrays.asList(Ops.from(conflict))));
         assertEquals("deny", app());
         assertEquals(Engine.Outcome.RESTORED, engine.restore(APP_KEY, true).outcome);
         assertEquals("allow", app());
