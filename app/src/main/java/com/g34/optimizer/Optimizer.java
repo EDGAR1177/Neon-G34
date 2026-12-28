@@ -32,15 +32,40 @@ final class Optimizer {
         Engine engine = new Engine(device, state);
         Set<String> apps = state.backgroundApps();
         apps.removeIf(pkg -> essential(context, pkg) || Games.isGame(context, state, pkg) || pkg.equals(game));
-        List<Engine.Result> results = engine.apply(
-                Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false)));
+        List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false));
+        MonitorService.Reading reading = MonitorService.read(context);
+        boolean thermalGuard = reading.thermal >= android.os.PowerManager.THERMAL_STATUS_MODERATE
+                || reading.batteryC >= 42f;
+        if (thermalGuard) {
+            changes.removeIf(change -> change.type.equals(Engine.GAME_MODE));
+        }
+        List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
+        if (thermalGuard) {
+            ops.add(Ops.line(Ops.APPLY, Ops.SKIPPED,
+                    "modo Performance não ativado: proteção térmica (" + MonitorService.thermalName(reading.thermal) + ")"));
+        }
         for (Engine.Result r : results) ops.add(Ops.from(r));
         if (apps.isEmpty()) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido para limitar"));
         }
         // Nao encerra processos em cache nem compacta apps durante o jogo.
         // Essas tarefas consomem CPU e podem provocar recargas; a RAM fica sob gestao do Android.
+        return ops;
+    }
+
+    /** Retira somente o modo Performance quando o aparelho entra em faixa térmica moderada ou pior. */
+    static List<String> restoreGameMode(Context context, String game) {
+        AppState state = new AppState(context);
+        Engine engine = new Engine(new ShizukuDevice(context), state);
+        Engine.Result result = engine.restore(Engine.GAME_MODE + "|" + game, false);
+        List<String> ops = new ArrayList<>();
+        if (result.outcome != Engine.Outcome.SKIPPED) {
+            ops.add(Ops.line(Ops.RESTORE, result.outcome == Engine.Outcome.RESTORED
+                    || result.outcome == Engine.Outcome.ALREADY ? Ops.CONFIRMED : Ops.FAILED,
+                    "modo de jogo " + game + ": " + result.detail));
+        }
+        state.evidence(java.util.Collections.singletonList(result));
         return ops;
     }
 
