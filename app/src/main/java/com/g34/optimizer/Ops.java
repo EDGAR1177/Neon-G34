@@ -32,6 +32,14 @@ final class Ops {
         }
     }
 
+    static boolean needsRetry(java.util.List<String> lines) {
+        for (String line : lines) {
+            if (is(line, APPLY, PENDING) || is(line, APPLY, FAILED)
+                    || is(line, RESTORE, FAILED)) return true;
+        }
+        return false;
+    }
+
     static boolean is(String line, String kind, String state) {
         return line.startsWith(kind + "\t" + state + "\t");
     }
