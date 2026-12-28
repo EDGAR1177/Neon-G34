@@ -37,6 +37,8 @@ final class GameWatcher {
     private int coolReadings;
     private String thermalFps = "60";
     private long lastThermalAttempt;
+    private long lastReconcile;
+    private static final long RECONCILE_MILLIS = 180_000;
 
     GameWatcher(Context context, AppState state, Handler handler) {
         this.context = context;
@@ -81,6 +83,7 @@ final class GameWatcher {
             if (session == null) begin(now);
             else if (now - session.lastSample >= SAMPLE_MILLIS) sample(now);
             applyOnce();
+            reconcileIfNeeded();
             thermalControl();
         } else if (session != null) {
             if (leftAt == 0) leftAt = now;
@@ -139,6 +142,45 @@ final class GameWatcher {
         });
     }
 
+    /**
+     * Revalida periodicamente os ajustes durante a sessao.
+     * Se o Android redefinir um valor para o original, o NEON pode reaplicar.
+     * Se outra fonte mudar para um terceiro valor, Engine registra conflito e preserva.
+     */
+    private void reconcileIfNeeded() {
+        Session s = session;
+        long now = System.currentTimeMillis();
+        if (s == null || !applied || busy || !state.enabled()
+                || !ShizukuDevice.authorized() || now - lastReconcile < RECONCILE_MILLIS) return;
+        lastReconcile = now;
+        submit(() -> {
+            if (!state.enabled() || session != s) return;
+            state.prefs.edit().putBoolean("running_ops", true).apply();
+            try {
+                List<String> ops = Optimizer.apply(context, s.game);
+                boolean changedOrFailed = false;
+                for (String op : ops) {
+                    if (Ops.is(op, Ops.APPLY, Ops.CONFIRMED)
+                            || Ops.is(op, Ops.APPLY, Ops.FAILED)
+                            || Ops.is(op, Ops.APPLY, Ops.PENDING)) {
+                        changedOrFailed = true;
+                        break;
+                    }
+                }
+                if (changedOrFailed) state.addOps(s.start, ops);
+                if (Ops.needsRetry(ops)) {
+                    applied = false;
+                    lastApplyAttempt = System.currentTimeMillis();
+                }
+            } catch (RuntimeException e) {
+                state.prefs.edit().putString("service_error", "revalidacao dos ajustes: " + e).apply();
+                applied = false;
+                lastApplyAttempt = System.currentTimeMillis();
+            } finally {
+                state.prefs.edit().putBoolean("running_ops", false).apply();
+            }
+        });
+    }
     /** Protecao termica: reduz o limite do jogo gerenciado sem tocar na resolucao. */
     private void thermalControl() {
         Session s = session;
@@ -242,6 +284,7 @@ final class GameWatcher {
         thermalFps = "";
         state.prefs.edit().putString("thermal_fps", "").apply();
         lastThermalAttempt = 0;
+        lastReconcile = 0;
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
         if (!ShizukuDevice.authorized()) {
