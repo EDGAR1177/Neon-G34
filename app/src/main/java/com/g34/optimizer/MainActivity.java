@@ -304,7 +304,7 @@ public class MainActivity extends Activity {
             marked[i] = chosen.contains(list.get(i).pkg);
         }
         // Sem setMessage: ele esconderia a lista.
-        new AlertDialog.Builder(this).setTitle("Limitar (avisos podem atrasar)")
+        new AlertDialog.Builder(this).setTitle("Limitar (música, downloads e avisos desses apps podem parar)")
                 .setMultiChoiceItems(names, marked, (d, i, on) -> {
                     if (on) chosen.add(list.get(i).pkg);
                     else chosen.remove(list.get(i).pkg);

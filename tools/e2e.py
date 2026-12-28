@@ -246,6 +246,8 @@ def available():
 
 
 home()
+sh(f"cmd notification allow_listener {BG}/com.neonx.test.Hog")
+time.sleep(3)
 sh(f"am start -n {BG}/com.neonx.test.Main --ei mb 700")
 time.sleep(12)
 home(5)

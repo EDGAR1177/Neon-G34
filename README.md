@@ -25,7 +25,8 @@ Antes de desinstalar ou limpar os dados, toque em **Restaurar modificações**.
 Estados de cada operação: CONFIRMADA, PENDENTE, FALHOU ou NÃO SUPORTADA.
 
 Teclado, telefone, SMS, tela inicial, relógio, o Shizuku e os jogos nunca são limitados.
-Apps limitados podem atrasar notificações.
+Apps limitados podem parar música e downloads em segundo plano e atrasar notificações.
+Não escolha o app que você usa para ouvir música ou receber mensagens.
 
 ## Testes
 

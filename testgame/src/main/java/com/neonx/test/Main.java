@@ -16,11 +16,11 @@ public class Main extends Activity {
         super.onCreate(saved);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(new Moving(this));
-        // Teste de memoria apertada: ocupa RAM aqui e num segundo processo com servico em primeiro plano.
+        // Teste de memoria apertada: ocupa RAM aqui e num segundo processo ligado pelo sistema.
         int mb = getIntent().getIntExtra("mb", 0);
         if (mb > 0) {
             Hog.fill(100);
-            startForegroundService(new android.content.Intent(this, Hog.class).putExtra("mb", mb));
+            startService(new android.content.Intent(this, Hog.class).putExtra("mb", mb));
         }
     }
 
