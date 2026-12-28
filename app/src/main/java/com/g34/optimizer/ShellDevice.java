@@ -40,9 +40,13 @@ abstract class ShellDevice implements Engine.Device {
         } else if (type.equals(Engine.BUCKET)) {
             output = text(service().getBucket(pkg));
             value = Rules.parseBucket(output);
+        } else if (type.equals(Engine.GAME_MODE)) {
+            String modes = text(service().listModes(pkg));
+            String configs = text(service().listConfigs(pkg));
+            output = modes + "\\n" + configs;
+            value = Rules.gameModeState(modes, configs);
         } else {
-            output = text(service().listModes(pkg));
-            value = Rules.parseCurrentMode(output);
+            throw fail("tipo de ajuste desconhecido");
         }
         if (value == null) throw fail("resposta nao reconhecida: " + shortText(output));
         return value;
@@ -54,7 +58,23 @@ abstract class ShellDevice implements Engine.Device {
         else if (type.equals(Engine.DND)) text(service().setDnd(value));
         else if (type.equals(Engine.BACKGROUND)) text(service().setBackground(pkg, value));
         else if (type.equals(Engine.BUCKET)) text(service().setBucket(pkg, value));
-        else text(service().setGameMode(pkg, value));
+        else if (type.equals(Engine.GAME_MODE)) {
+            String[] state = value.split("\\\\|", -1);
+            if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
+                    || !state[1].matches("0|60")) throw fail("estado de Game Mode invalido");
+            if (state[0].equals("custom") && state[1].equals("60")) {
+                text(service().setGameModeFps(pkg, "60"));
+                try {
+                    text(service().setGameMode(pkg, "custom"));
+                } catch (Exception e) {
+                    try { text(service().setGameModeFps(pkg, "0")); } catch (Exception ignored) { }
+                    throw e;
+                }
+            } else {
+                text(service().setGameModeFps(pkg, "0"));
+                text(service().setGameMode(pkg, state[0]));
+            }
+        } else throw fail("tipo de ajuste desconhecido");
     }
 
     void killCached(String pkg) throws Exception {
@@ -119,7 +139,10 @@ abstract class ShellDevice implements Engine.Device {
         }
         String modes = text(service().listModes(pkg));
         if ("custom".equals(Rules.parseCurrentMode(modes))) {
-            return "o jogo usa um modo personalizado, que pode mudar a resolucao";
+            return "o jogo ja usa um modo personalizado; mantido";
+        }
+        if (Rules.hasCustomConfig(configs)) {
+            return "ja existe uma configuracao personalizada do jogo; mantida";
         }
         return Rules.modeAvailable(modes, value) ? null : "o jogo nao oferece o modo " + value;
     }
