@@ -20,23 +20,33 @@ final class Session {
     final Map<String, Float> sensors = new LinkedHashMap<>();
     long ramStart, ramEnd, ramMin, ramMax;
     float tempStart = Float.NaN, tempEnd = Float.NaN, tempMax = Float.NaN;
+    float headroomStart = Float.NaN, headroomEnd = Float.NaN, headroomMin = Float.NaN;
     int thermalStart, thermalWorst, samples, gaps;
     long gapSeconds, frames, frameMs, slow, freezes;
     final List<String> info = new ArrayList<>(), timeline = new ArrayList<>();
 
     static Session begin(String game, long now, long ram, float temp, int thermal) {
+        return begin(game, now, ram, temp, thermal, Float.NaN);
+    }
+
+    static Session begin(String game, long now, long ram, float temp, int thermal, float headroom) {
         Session s = new Session();
         s.game = game;
         s.start = s.end = s.lastSample = now;
         s.ramStart = s.ramEnd = s.ramMin = s.ramMax = ram;
         s.tempStart = s.tempEnd = s.tempMax = temp;
-        s.thermalStart = s.thermalWorst = thermal;
+         s.thermalStart = s.thermalWorst = thermal;
+        s.setHeadroom(headroom, true);
         s.samples = 1;
-        s.addTimeline(now, ram, temp, thermal);
+        s.addTimeline(now, ram, temp, thermal, headroom);
         return s;
     }
 
     void sample(long now, long ram, float temp, int thermal) {
+        sample(now, ram, temp, thermal, Float.NaN);
+    }
+
+    void sample(long now, long ram, float temp, int thermal, float headroom) {
         long silent = (now - lastSample) / 1000;
         if (silent > 45) {
             gaps++;
@@ -52,7 +62,8 @@ final class Session {
             if (Float.isNaN(tempMax) || temp > tempMax) tempMax = temp;
         }
         thermalWorst = Math.max(thermalWorst, thermal);
-        addTimeline(now, ram, temp, thermal);
+        setHeadroom(headroom, false);
+        addTimeline(now, ram, temp, thermal, headroom);
     }
 
     /** Guarda o maior valor visto de cada sensor. */
@@ -94,8 +105,15 @@ final class Session {
         return 100.0 * slow / frames;
     }
 
-    private void addTimeline(long now, long ram, float temp, int thermal) {
-        timeline.add((now - start) / 1000 + "," + temp + "," + ram + "," + thermal);
+    private void setHeadroom(float value, boolean first) {
+        if (Float.isNaN(value) || Float.isInfinite(value) || value < 0f || value > 1.5f) return;
+        if (first || Float.isNaN(headroomStart)) headroomStart = value;
+        headroomEnd = value;
+        if (Float.isNaN(headroomMin) || value < headroomMin) headroomMin = value;
+    }
+
+    private void addTimeline(long now, long ram, float temp, int thermal, float headroom) {
+        timeline.add((now - start) / 1000 + "," + temp + "," + ram + "," + thermal + "," + headroom);
         if (timeline.size() > TIMELINE_LIMIT) {
             for (int i = timeline.size() - 2; i > 0; i -= 2) timeline.remove(i);
         }
@@ -111,7 +129,8 @@ final class Session {
                 .append(',').append(thermalStart).append(',').append(thermalWorst).append(',').append(samples)
                 .append(',').append(gaps).append(',').append(gapSeconds).append(',').append(frames)
                 .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes)
-                .append(',').append(appsFirst).append(',').append(appsLast);
+                 .append(',').append(appsFirst).append(',').append(appsLast)
+                .append(',').append(headroomStart).append(',').append(headroomEnd).append(',').append(headroomMin);
         for (Map.Entry<String, Float> e : sensors.entrySet()) {
             s.append("\nx=").append(e.getValue()).append(',').append(e.getKey());
         }
@@ -159,7 +178,13 @@ final class Session {
                     s.slow = Long.parseLong(p[i++]);
                     s.freezes = Long.parseLong(p[i++]);
                     s.appsFirst = Integer.parseInt(p[i++]);
-                    s.appsLast = Integer.parseInt(p[i]);
+                     s.appsLast = Integer.parseInt(p[i++]);
+                    // Os registros antigos nao tinham telemetria de folga termica.
+                    if (p.length >= i + 3) {
+                        s.headroomStart = Float.parseFloat(p[i++]);
+                        s.headroomEnd = Float.parseFloat(p[i++]);
+                        s.headroomMin = Float.parseFloat(p[i]);
+                    }
                 }
             }
         } catch (RuntimeException e) {
@@ -171,6 +196,15 @@ final class Session {
     static String thermal(int status) {
         String[] names = {"normal", "leve", "moderado", "severo", "critico", "emergencia", "desligamento"};
         return status >= 0 && status < names.length ? names[status] : "desconhecido";
+    }
+
+    static String headroom(float value) {
+        return Float.isNaN(value) || Float.isInfinite(value) ? "não disponível"
+                : String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static float parseFloat(String value) {
+        try { return Float.parseFloat(value); } catch (NumberFormatException e) { return Float.NaN; }
     }
 
     static String degrees(float value) {
@@ -231,8 +265,10 @@ final class Session {
                 .append(appsFirst < 0 ? "não lidos" : "primeira leitura " + appsFirst + ", última " + appsLast)
                 .append("\nBateria: início ").append(degrees(tempStart)).append(", fim ").append(degrees(tempEnd))
                 .append(", máxima ").append(degrees(tempMax))
-                .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
+                 .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
                 .append(thermal(thermalWorst))
+                .append("\nFolga térmica prevista (10 s): início ").append(headroom(headroomStart))
+                .append(", mínima ").append(headroom(headroomMin)).append(", final ").append(headroom(headroomEnd))
                 .append("\nSensores térmicos (máximos): ").append(sensors.isEmpty() ? "não informados" : "");
         for (Map.Entry<String, Float> e : sensors.entrySet()) {
             s.append("\n  ").append(e.getKey()).append(": ").append(degrees(e.getValue()));
@@ -252,10 +288,11 @@ final class Session {
         s.append("\nLinha do tempo (tempo | bateria | RAM disponível | térmico):");
         for (String row : timeline) {
             String[] p = row.split(",");
-            if (p.length != 4) continue;
+            if (p.length < 4) continue;
             long t = Long.parseLong(p[0]);
             s.append(String.format(Locale.ROOT, "%n  %d:%02d | %s | %s MB | %s", t / 60, t % 60,
-                    degrees(Float.parseFloat(p[1])), p[2], thermal(Integer.parseInt(p[3]))));
+                    degrees(Float.parseFloat(p[1])), p[2], thermal(Integer.parseInt(p[3])))
+                    + (p.length > 4 ? " | folga10s " + headroom(parseFloat(p[4])) : ""));
         }
 
         s.append("\n\nCONCLUSÃO: ").append(conclusion(ops));
