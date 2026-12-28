@@ -56,7 +56,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     private static boolean validRefresh(String value) {
-        return value.equals("unset") || value.matches("(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\.[0-9]+)?");
+        return value.equals("unset") || value.matches("0(?:\\.0+)?|(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\.[0-9]+)?");
     }
 
     private String putOrDeleteSetting(String key, String value) {
