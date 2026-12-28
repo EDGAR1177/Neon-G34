@@ -227,11 +227,16 @@ public class EngineTest {
     @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
         List<Engine.Change> normal = Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false);
-        assertEquals(1, normal.size());
-        assertEquals(Engine.BACKGROUND, normal.get(0).type);
-        assertEquals(APP, normal.get(0).pkg);
-        assertEquals(2, Rules.changes(GAME, Arrays.asList(APP), true).size());
-        for (Engine.Change change : normal) assertTrue(!change.type.equals(Engine.GAME_MODE));
+        assertEquals(2, normal.size());
+        boolean hasBackground = false, hasDisplayLimit = false;
+        for (Engine.Change change : normal) {
+            if (change.type.equals(Engine.BACKGROUND) && change.pkg.equals(APP)) hasBackground = true;
+            if (change.type.equals(Engine.DISPLAY_REFRESH) && change.value.equals("60.0|60.0")) hasDisplayLimit = true;
+            assertTrue(!change.type.equals(Engine.GAME_MODE));
+        }
+        assertTrue(hasBackground);
+        assertTrue(hasDisplayLimit);
+        assertEquals(3, Rules.changes(GAME, Arrays.asList(APP), true).size());
     }
 
 
