@@ -131,14 +131,19 @@ final class GameWatcher {
         if (busy || waiting || now - lastRestore < RETRY_MILLIS || !Optimizer.pendingRestore(context)) return;
         lastRestore = now;
         submit(() -> {
-            List<String> ops = Optimizer.restore(context, false);
-            List<Session> sessions = state.sessions();
-            Session last = sessions.isEmpty() ? null : sessions.get(sessions.size() - 1);
-            // Restauracao muito depois (ex.: reinicio) nao pertence a ultima sessao.
-            state.addOps(last != null && System.currentTimeMillis() - last.end < 600_000 ? last.start : 0, ops);
-            if (!Optimizer.pendingRestore(context)) {
-                state.prefs.edit().putString("ok_auto_restore", AppState.time(System.currentTimeMillis())).apply();
-                lastRestore = 0;
+            try {
+                List<String> ops = Optimizer.restore(context, false);
+                List<Session> sessions = state.sessions();
+                Session last = sessions.isEmpty() ? null : sessions.get(sessions.size() - 1);
+                // Restauracao muito depois (ex.: reinicio) nao pertence a ultima sessao.
+                state.addOps(last != null && System.currentTimeMillis() - last.end < 600_000 ? last.start : 0, ops);
+                boolean pending = Optimizer.pendingRestore(context);
+                state.prefs.edit().putBoolean("restore_waiting", pending)
+                        .putString("ok_auto_restore", pending ? "" : AppState.time(System.currentTimeMillis())).apply();
+                if (!pending) lastRestore = 0;
+            } catch (RuntimeException e) {
+                state.prefs.edit().putBoolean("restore_waiting", true)
+                        .putString("service_error", "restauracao pendente: " + e).apply();
             }
         });
     }
@@ -282,13 +287,16 @@ final class GameWatcher {
             // enquanto uma aplicacao estiver ocupada, nao dependemos de outro tick.
             if (Optimizer.pendingRestore(context)) {
                 if (ShizukuDevice.authorized()) {
-                    List<String> ops = Optimizer.restore(context, false);
-                    state.addOps(s.start, ops);
-                    if (!Optimizer.pendingRestore(context)) {
-                        state.prefs.edit().putBoolean("restore_waiting", false)
-                                .putString("ok_auto_restore", AppState.time(System.currentTimeMillis())).apply();
-                    } else {
-                        state.prefs.edit().putBoolean("restore_waiting", true).apply();
+                    try {
+                        List<String> ops = Optimizer.restore(context, false);
+                        state.addOps(s.start, ops);
+                        boolean pending = Optimizer.pendingRestore(context);
+                        state.prefs.edit().putBoolean("restore_waiting", pending)
+                                .putString("ok_auto_restore", pending ? "" : AppState.time(System.currentTimeMillis()))
+                                .apply();
+                    } catch (RuntimeException e) {
+                        state.prefs.edit().putBoolean("restore_waiting", true)
+                                .putString("service_error", "restauracao pendente: " + e).apply();
                     }
                 } else {
                     state.prefs.edit().putBoolean("restore_waiting", true).apply();
