@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ApplicationInfo;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.pm.ResolveInfo;
 import android.provider.Settings;
 import android.provider.Telephony;
@@ -12,6 +14,7 @@ import android.telecom.TelecomManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.HashSet;
 
 /** O motor. Devolve cada operacao com o seu estado. Chamar somente em AppState.WORKER. */
 final class Optimizer {
@@ -35,16 +38,15 @@ final class Optimizer {
         }
         ShizukuDevice device = new ShizukuDevice(context);
         Engine engine = new Engine(device, state);
-        Set<String> apps = state.backgroundApps();
-        // Revalida a selecao salva em cada sessao: remove pacotes desinstalados,
-        // desativados, jogos e componentes essenciais antes de enviar qualquer AppOp.
-        apps.removeIf(pkg -> !eligibleBackgroundApp(context, state, pkg, game));
+        // Selecao automatica: apps usados nos ultimos 7 dias, sem exigir cadastro manual.
+        // O Android precisa liberar Acesso ao uso; sem isso, nao aplicamos restricoes as cegas.
+        Set<String> apps = automaticBackgroundApps(context, state, game);
         List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
         for (Engine.Result r : results) ops.add(Ops.from(r));
         if (apps.isEmpty()) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app escolhido para limitar"));
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app elegivel encontrado; verifique Acesso ao uso"));
         }
         // Nao encerra processos em cache nem compacta apps durante o jogo.
         // Essas tarefas consomem CPU e podem provocar recargas; a RAM fica sob gestao do Android.
@@ -86,6 +88,33 @@ final class Optimizer {
             if (!e.state.equals("CONFLITO")) return true;
         }
         return false;
+    }
+
+    /**
+     * Descobre apps de usuario realmente usados recentemente. Nao inclui apps de sistema,
+     * jogos, app atual, teclado, launcher, telefone, SMS ou componentes essenciais.
+     * Sem Usage Access, retorna vazio: nunca restringe uma lista desconhecida.
+     */
+    static Set<String> automaticBackgroundApps(Context context, AppState state, String currentGame) {
+        Set<String> candidates = new HashSet<>();
+        UsageStatsManager usage = context.getSystemService(UsageStatsManager.class);
+        if (usage == null) return candidates;
+        long now = System.currentTimeMillis();
+        try {
+            List<UsageStats> stats = usage.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY, now - 7L * 24 * 60 * 60 * 1000, now);
+            if (stats == null) return candidates;
+            for (UsageStats item : stats) {
+                String pkg = item.getPackageName();
+                if (item.getLastTimeUsed() > 0
+                        && eligibleBackgroundApp(context, state, pkg, currentGame)) {
+                    candidates.add(pkg);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Acesso ao uso ausente ou bloqueado: comportamento seguro = nao alterar apps.
+        }
+        return candidates;
     }
 
     /** Um alvo so pode ser limitado se ainda existir, estiver habilitado e nao for essencial/jogo. */
