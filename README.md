@@ -8,12 +8,13 @@ Quando um jogo reconhecido está em primeiro plano, o NEON aplica somente estas 
 
 | Ação | Condição | Verificação |
 |---|---|---|
+| Fixar a tela em 60 Hz durante jogos reconhecidos | Durante a sessão; lê e salva os valores peak/min anteriores | Confirma a leitura e restaura os valores ao sair |
 | Limitar o Roblox a 60 FPS pelo Game Mode do Android | Somente em Roblox, Android com suporte e sem intervenção/configuração anterior que precise ser preservada | Lê novamente o modo custom e o FPS informado pelo Android |
 | Restringir execução em segundo plano dos apps selecionados | Durante a sessão de jogo | Lê novamente o AppOp aplicado |
 | Não Perturbe | Somente se o usuário ativar essa opção | Lê novamente o estado do sistema |
 | Restaurar os valores anteriores | Ao sair do jogo, desativar o modo ou encerrar a sessão monitorada | Remove o override criado pelo NEON e restaura o modo anterior; restaura também os AppOps |
 
-O NEON não altera a faixa de espera (standby bucket), não encerra processos em cache e não compacta memória. A RAM continua sob gerenciamento do Android.
+A tela fica limitada a 60 Hz durante a sessão de jogo, sem reduzir resolução ou qualidade gráfica; ao sair, o NEON restaura os valores anteriores de peak/min refresh rate. Isso reduz o trabalho de atualização da tela em relação a 120 Hz, mas não garante menor temperatura nem melhora de FPS do jogo.\n\nO NEON não altera a faixa de espera (standby bucket), não encerra processos em cache e não compacta memória. A RAM continua sob gerenciamento do Android.
 
 ### Proteção térmica adaptativa do Roblox
 
