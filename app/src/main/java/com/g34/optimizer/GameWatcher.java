@@ -192,17 +192,6 @@ final class GameWatcher {
         MonitorService.Reading r = MonitorService.read(context);
         s.sample(now, r.freeMb, r.batteryC, r.thermal);
         loaded = false;
-        if ((r.thermal >= PowerManager.THERMAL_STATUS_MODERATE || r.batteryC >= 42f)
-                && ShizukuDevice.authorized()) {
-            AppState.WORKER.execute(() -> {
-                try {
-                    List<String> thermalOps = Optimizer.restoreGameMode(context, s.game);
-                    if (!thermalOps.isEmpty()) state.addOps(s.start, thermalOps);
-                } catch (RuntimeException e) {
-                    state.prefs.edit().putString("service_error", "proteção térmica: " + e).apply();
-                }
-            });
-        }
         if (plugged()) s.charging = true;
         state.prefs.edit().putString("session_open", s.encode()).apply();
         if (now - lastMeasure >= MEASURE_MILLIS) {
