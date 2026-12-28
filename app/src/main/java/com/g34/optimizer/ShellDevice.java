@@ -61,7 +61,7 @@ abstract class ShellDevice implements Engine.Device {
         else if (type.equals(Engine.GAME_MODE)) {
             String[] state = value.split("\\|", -1);
             if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
-                    || !state[1].matches("0|60")) throw fail("estado de Game Mode invalido");
+                    || !state[1].matches("0|45|60")) throw fail("estado de Game Mode invalido");
             if (state[0].equals("custom") && state[1].equals("60")) {
                 // Android aplica o modo custom ao executar "cmd game set".
                 text(service().setGameModeFps(pkg, "60"));
