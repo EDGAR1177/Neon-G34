@@ -240,6 +240,30 @@ check("11 avisa restauracao pendente", "RESTAURAÇÃO PENDENTE" in text, text[:5
 start_shizuku()
 check("11 restaura quando o Shizuku volta", wait_for(lambda: not restricted(), 120), background_op())
 
+# 6, 7. Memoria apertada: encerrar cache e compactar
+def available():
+    return int(re.search(r"MemAvailable:\s+(\d+)", sh("cat /proc/meminfo")).group(1)) // 1024
+
+
+home()
+sh(f"am start -n {BG}/com.neonx.test.Main --ei mb 700")
+time.sleep(12)
+home(5)
+print("MEMORIA disponivel antes:", available(), "MB")
+print(sh("ps -A -o NAME,RSS | grep neonx"))
+sh(f"am start -n {GAME}/com.neonx.test.Main")
+check("6 sessao com memoria apertada aplica", wait_for(restricted, 45), background_op())
+time.sleep(45)
+home(25)
+open_app()
+memory = report()
+lines = [l.strip() for l in memory.splitlines() if re.search("encerrar|compactar|memoria|mantido|liberar", l)]
+print("OPERACOES DE MEMORIA:\n" + "\n".join(lines))
+print(sh("ps -A -o NAME,RSS | grep neonx"))
+check("7 encerrar cache confirmado por contagem",
+      any(l.startswith("CONFIRMADA | encerrar cache") for l in lines))
+check("7 compactacao: resultado medido", any("compactar " + BG in l for l in lines))
+
 # 11. Desativar com o app aberto
 open_app()
 tap("DESATIVAR ESTABILIDADE")
