@@ -140,9 +140,14 @@ public class Engine {
         Entry previous = map.get(key);
         String current;
         try {
-            // Uma entrada existente prova que o NEON controla este ajuste. Permite atualizar
-            // apenas o valor aplicado, mantendo o original e as verificacoes de conflito.
-            String reason = previous == null ? device.unsupported(c.type, c.pkg, c.value) : null;
+            // So permite mudar 60 <-> 45 FPS quando o registro aplicado prova que
+            // este Game Mode foi criado e continua sob controle do NEON.
+            boolean updatingOwnedGameMode = previous != null
+                    && GAME_MODE.equals(c.type)
+                    && "APLICADO".equals(previous.state)
+                    && previous.applied.matches("custom\\|(45|60)")
+                    && c.value.matches("custom\\|(45|60)");
+            String reason = updatingOwnedGameMode ? null : device.unsupported(c.type, c.pkg, c.value);
             if (reason != null) {
                 if (previous != null) {
                     Result undone = restore(key, false);
