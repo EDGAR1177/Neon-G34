@@ -85,6 +85,16 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("cmd", "power", "set-fixed-performance-mode-enabled", value);
     }
 
+    /** Manutencao manual: nao roda durante sessao de jogo. */
+    @Override
+    public String runStorageMaintenance() {
+        StringBuilder out = new StringBuilder();
+        String trim = run(6000, 30_000, "pm", "trim-caches", "1G");
+        out.append("TRIM DE CACHE (meta: 1 GB livre)\\n").append(trim).append("\\n");
+        String dexopt = run(6000, 120_000, "cmd", "package", "bg-dexopt-job");
+        out.append("OTIMIZACAO DEX NATIVA\\n").append(dexopt);
+        return out.toString();
+    }
     @Override
     public String getBackground(String pkg) {
         check(pkg);
@@ -295,10 +305,14 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     private String run(String... command) {
-        return run(LIMIT, command);
+        return run(LIMIT, 10_000, command);
     }
 
     private String run(int limit, String... command) {
+        return run(limit, 10_000, command);
+    }
+
+    private String run(int limit, long timeoutMs, String... command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -316,7 +330,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 }
             });
             reader.start();
-            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 return "-1\ntempo esgotado";
             }
