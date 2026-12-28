@@ -42,6 +42,9 @@ final class Optimizer {
         // O Android precisa liberar Acesso ao uso; sem isso, nao aplicamos restricoes as cegas.
         Set<String> apps = automaticBackgroundApps(context, state, game);
         List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
+        // FIXED_PERFORMANCE so entra com margem termica: nunca e ativado se o aparelho ja estiver quente.
+        MonitorService.Reading thermal = MonitorService.read(context);
+        if (thermal.hot()) changes.removeIf(change -> change.type.equals(Engine.FIXED_PERFORMANCE));
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
         for (Engine.Result r : results) ops.add(Ops.from(r));
