@@ -9,7 +9,7 @@ Quando um jogo reconhecido está em primeiro plano, o NEON aplica somente estas 
 | Ação | Condição | Verificação |
 |---|---|---|
 | Fixar a tela em 60 Hz durante jogos reconhecidos | Durante a sessão; lê e salva os valores peak/min anteriores | Confirma a leitura e restaura os valores ao sair |
-| Limitar o Roblox a 60 FPS pelo Game Mode do Android | Somente em Roblox, Android com suporte e sem intervenção/configuração anterior que precise ser preservada | Lê novamente o modo custom e o FPS informado pelo Android |
+| Tentar limitar cada jogo reconhecido a 60 FPS pelo Game Mode do Android | Somente se o Android oferecer modo custom e não houver intervenção/configuração anterior que precise ser preservada | Lê novamente o modo custom e o FPS informado pelo Android; se não houver suporte, não altera o jogo |
 | Restringir execução em segundo plano dos apps selecionados | Durante a sessão de jogo | Lê novamente o AppOp aplicado |
 | Não Perturbe | Somente se o usuário ativar essa opção | Lê novamente o estado do sistema |
 | Restaurar os valores anteriores | Ao sair do jogo, desativar o modo ou encerrar a sessão monitorada | Remove o override criado pelo NEON e restaura o modo anterior; restaura também os AppOps |
@@ -40,7 +40,7 @@ Para encerrar, desative **Estabilidade Gamer**. Use **Restaurar modificações**
 - Depois de aplicar, relê o estado para verificar se o Android aceitou a mudança.
 - Se detectar que outro componente alterou o mesmo valor, evita sobrescrevê-lo automaticamente.
 - Teclado, telefone, SMS, tela inicial, relógio, Shizuku, o próprio NEON e jogos são excluídos da seleção de apps limitáveis.
-- Não há controle direto e suportado de frequência de CPU/GPU sem permissões do fabricante/root. O limite de 60 FPS do Roblox usa a intervenção Game Mode do Android 15; depende do suporte do firmware e do jogo.
+- Não há controle direto e suportado de frequência de CPU/GPU sem permissões do fabricante/root. O limite por jogo usa a intervenção Game Mode do Android; depende do suporte do firmware e do jogo. Jogos sem modo custom disponível permanecem sem essa alteração.
 - O app não promete aumento de FPS, redução de temperatura ou estabilidade garantida. Esses resultados precisam ser avaliados no próprio Moto G34 em uso real.
 - A leitura de FPS baseada no SurfaceFlinger é aproximada e serve como observação, não como prova isolada de desempenho.
 - O diagnóstico registra dados da sessão; ele não significa, por si só, que houve melhoria.
