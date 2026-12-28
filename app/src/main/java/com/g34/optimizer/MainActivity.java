@@ -101,6 +101,7 @@ public class MainActivity extends Activity {
         button(root, "Adicionar jogo não reconhecido", this::addGame);
         dndButton = button(root, "", this::toggleDnd);
         button(root, "Restaurar modificações", this::restoreMenu);
+        button(root, "Manutenção de armazenamento", this::storageMaintenance);
         button(root, "Diagnóstico rápido", this::diagnose);
         button(root, "Gerar diagnóstico", this::report);
         message = text(root, "");
@@ -417,6 +418,20 @@ public class MainActivity extends Activity {
                 .show();
     }
 
+    private void storageMaintenance() {
+        if (!ShizukuDevice.authorized()) { toast("Conecte e autorize o Shizuku primeiro."); return; }
+        if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null) {
+            toast("Desative o monitoramento e feche o jogo antes da manutenção."); return;
+        }
+        new AlertDialog.Builder(this).setTitle("Manutenção do armazenamento")
+                .setMessage("O NEON pedirá ao Android para limpar caches até tentar deixar 1 GB livre e executar o trabalho nativo de otimização DEX. Pode demorar e aquecer o aparelho. Não apaga fotos, documentos nem dados dos apps, mas caches poderão ser recriados. Não garante aumento de FPS. Faça sem jogar.")
+                .setPositiveButton("Executar", (d, w) -> work("Executando manutenção do Android...", () -> {
+                    if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null)
+                        return "Cancelado: uma sessão de jogo/monitoramento foi iniciada.";
+                    return new ShizukuDevice(this).service().runStorageMaintenance();
+                }))
+                .setNegativeButton("Cancelar", null).show();
+    }
     private void diagnose() {
         work("Lendo...", () -> {
             MonitorService.Reading r = MonitorService.read(this);
