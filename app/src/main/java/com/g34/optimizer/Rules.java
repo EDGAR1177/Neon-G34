@@ -94,8 +94,9 @@ public final class Rules {
         Matcher mode = CUSTOM_MODE.matcher(output);
         if (!mode.find()) return "0";
         int start = mode.start();
+        int start = output.indexOf("mode=4");
         int end = output.indexOf(';', start);
-        if (end < 0) end = output.indexOf('\\n', start);
+        if (end < 0) end = output.indexOf('\n', start);
         if (end < 0) end = output.length();
         Matcher fps = FPS.matcher(output.substring(start, end));
         return fps.find() ? fps.group(1) : "0";
