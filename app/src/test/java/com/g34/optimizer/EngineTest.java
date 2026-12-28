@@ -178,6 +178,7 @@ public class EngineTest {
         int writes = device.writes;
         engine.discard(APP_KEY);
         engine.discard(Engine.BUCKET + "|" + APP);
+        engine.discard(Engine.GAME_MODE + "|" + GAME);
         assertEquals(writes, device.writes);
         assertTrue(engine.active().isEmpty());
     }
