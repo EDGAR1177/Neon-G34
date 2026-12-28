@@ -220,9 +220,10 @@ public class MainActivity extends Activity {
             askUsageAccess();
             return;
         }
+        // A lista de apps em segundo plano e opcional. Nao bloquear a ativacao
+        // nem exigir que o usuario escolha outros apps para detectar jogos.
         if (!state.prefs.contains("apps")) {
-            pickApps(this::toggleOptimization);
-            return;
+            state.prefs.edit().putStringSet("apps", Collections.emptySet()).apply();
         }
         state.prefs.edit().putBoolean("enabled", true).remove("service_error").apply();
         startService();
