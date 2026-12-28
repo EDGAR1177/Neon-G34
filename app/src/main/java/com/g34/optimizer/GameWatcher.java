@@ -175,6 +175,7 @@ final class GameWatcher {
                 state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
                 if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
                     thermalFps = target;
+                    state.prefs.edit().putString("thermal_fps", target).apply();
                     state.history("proteção térmica Roblox: limite ajustado para " + target + " FPS; resolução preservada");
                 }
             } catch (RuntimeException e) {
@@ -228,6 +229,7 @@ final class GameWatcher {
         applied = false;
         coolReadings = 0;
         thermalFps = "60";
+        state.prefs.edit().putString("thermal_fps", "60").apply();
         lastThermalAttempt = 0;
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
@@ -255,6 +257,7 @@ final class GameWatcher {
         // Recuperada do disco sem nova leitura: os contadores podem ser de outra coisa.
         if (loaded) s.interrupted = true;
         session = null;
+        state.prefs.edit().putString("thermal_fps", "").apply();
         leftAt = 0;
         lastRestore = 0;
         s.end = Math.max(s.start, Math.min(end, s.lastSample + SAMPLE_MILLIS));
