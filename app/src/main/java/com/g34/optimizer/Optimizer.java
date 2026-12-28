@@ -42,7 +42,7 @@ final class Optimizer {
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
         if (thermalGuard) {
-            ops.add(Ops.line(Ops.APPLY, Ops.SKIPPED,
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
                     "modo Performance não ativado: proteção térmica (" + MonitorService.thermalName(reading.thermal) + ")"));
         }
         for (Engine.Result r : results) ops.add(Ops.from(r));
