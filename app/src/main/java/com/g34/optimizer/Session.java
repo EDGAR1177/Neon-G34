@@ -225,12 +225,20 @@ final class Session {
     /** So conta o que foi conferido no sistema. RAM livre e FPS nunca entram na conclusao. */
     String conclusion(List<String> ops) {
         if (seconds() < MIN_SECONDS) return "DADOS INSUFICIENTES";
-        if (texts(ops, Ops.APPLY, Ops.CONFIRMED).isEmpty()) return "NENHUMA RESTRIÇÃO DE SEGUNDO PLANO APLICADA";
+        List<String> confirmed = texts(ops, Ops.APPLY, Ops.CONFIRMED);
+        if (confirmed.isEmpty()) return "NENHUMA INTERVENÇÃO APLICADA";
+        boolean gameMode = false;
+        for (String line : confirmed) {
+            if (line.contains("modo de jogo com.roblox.client")) gameMode = true;
+        }
         boolean problems = !texts(ops, Ops.APPLY, Ops.FAILED).isEmpty()
                 || !texts(ops, Ops.APPLY, Ops.PENDING).isEmpty()
                 || !texts(ops, Ops.APPLY, Ops.UNSUPPORTED).isEmpty()
                 || !texts(ops, Ops.CHECK, Ops.FAILED).isEmpty();
-        return problems ? "RESTRIÇÕES DE SEGUNDO PLANO PARCIALMENTE APLICADAS" : "RESTRIÇÃO DE SEGUNDO PLANO APLICADA E VERIFICADA; BENEFÍCIO NO JOGO NÃO COMPROVADO";
+        if (problems) return "INTERVENÇÕES PARCIALMENTE APLICADAS";
+        return gameMode
+                ? "LIMITE DE 60 FPS PELO GAME MODE APLICADO E VERIFICADO; BENEFÍCIO NO JOGO NÃO COMPROVADO"
+                : "RESTRIÇÃO DE SEGUNDO PLANO APLICADA E VERIFICADA; BENEFÍCIO NO JOGO NÃO COMPROVADO";
     }
 
     private static void block(StringBuilder s, String title, List<String> lines) {
