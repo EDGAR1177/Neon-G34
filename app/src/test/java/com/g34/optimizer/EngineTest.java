@@ -158,10 +158,20 @@ public class EngineTest {
     }
 
     @Test
-    public void memoryIsOnlyFreedWhenItIsTight() {
-        assertTrue(!Rules.needsMemory(2000, 3700, false));
-        assertTrue(Rules.needsMemory(900, 3700, false));
-        assertTrue(Rules.needsMemory(2000, 3700, true));
+    public void memoryIsOnlyFreedUnderRealPressure() {
+        assertTrue(!Rules.memoryPressure(false, Double.NaN)); // sem indicador confiavel: nada
+        assertTrue(!Rules.memoryPressure(false, 0));
+        assertTrue(!Rules.memoryPressure(false, 6.99));
+        assertTrue(Rules.memoryPressure(false, 7));
+        assertTrue(Rules.memoryPressure(true, Double.NaN));
+    }
+
+    @Test
+    public void readsKernelPressure() {
+        String psi = "some avg10=12.34 avg60=1.00 avg300=0.20 total=123\nfull avg10=50.00 avg60=0 avg300=0 total=1";
+        assertTrue(Rules.parsePressure(psi) == 12.34);
+        assertTrue(Double.isNaN(Rules.parsePressure("cat: /proc/pressure/memory: Permission denied")));
+        assertTrue(Double.isNaN(Rules.parsePressure("full avg10=9.00")));
     }
 
     @Test

@@ -252,19 +252,52 @@ sh(f"am start -n {BG}/com.neonx.test.Main --ei mb 700")
 time.sleep(12)
 home(5)
 print("MEMORIA disponivel antes:", available(), "MB")
+print("PSI real:", sh("cat /proc/pressure/memory"))
 print(sh("ps -A -o NAME,RSS | grep neonx"))
+def memory_session(psi):
+    """Abre o jogo, espera, sai e devolve o relatorio e as linhas de memoria da ultima sessao."""
+    home()
+    sh("settings put global neonx_test_psi " + str(psi))
+    sh(f"am start -n {GAME}/com.neonx.test.Main")
+    check(f"6 sessao aplica (PSI simulado {psi})", wait_for(restricted, 45), background_op())
+    time.sleep(45)
+    home(25)
+    open_app()
+    text = report()
+    session = text.split("== SHIZUKU ==")[0]
+    lines = [l.strip() for l in session.splitlines() if re.search("encerrar|compactar|pressão|mantido|liberar", l)]
+    print(f"OPERACOES DE MEMORIA (PSI {psi}):\n" + "\n".join(lines))
+    return lines
+
+
+# Pouca RAM livre (abaixo dos antigos 40%), mas sem pressao: nada pode ser encerrado.
+processes = sh("ps -A -o NAME | grep neonx.testbg")
+total = int(re.search(r"MemTotal:\s+(\d+)", sh("cat /proc/meminfo")).group(1)) // 1024
+check("R cenario tem menos de 40% livre", available() * 100 < total * 40, f"{available()} de {total} MB")
+lines = memory_session(0)
+check("R sem pressao: decisao registrada", any("sem pressão de memória" in l for l in lines))
+check("R sem pressao: nada encerrado nem compactado",
+      not any("encerrar cache" in l or "compactar " + BG in l for l in lines))
+check("R sem pressao: processos continuam abertos", "testbg:hog" in sh("ps -A -o NAME | grep neonx.testbg"))
+
+lines = memory_session(25)
+print(sh("ps -A -o NAME,RSS | grep neonx"))
+check("R com pressao: detectada", any("pressão de memória detectada" in l for l in lines))
+check("7 encerrar cache confirmado por contagem", any(l.startswith("CONFIRMADA | encerrar cache") for l in lines))
+check("7 compactacao: resultado medido", any("compactar " + BG in l for l in lines))
+sh("settings delete global neonx_test_psi")
+
+# O PSI verdadeiro precisa ser lido pelo app atraves do Shizuku.
+home()
 sh(f"am start -n {GAME}/com.neonx.test.Main")
-check("6 sessao com memoria apertada aplica", wait_for(restricted, 45), background_op())
-time.sleep(45)
+wait_for(restricted, 45)
+time.sleep(20)
 home(25)
 open_app()
-memory = report()
-lines = [l.strip() for l in memory.splitlines() if re.search("encerrar|compactar|memoria|mantido|liberar", l)]
-print("OPERACOES DE MEMORIA:\n" + "\n".join(lines))
-print(sh("ps -A -o NAME,RSS | grep neonx"))
-check("7 encerrar cache confirmado por contagem",
-      any(l.startswith("CONFIRMADA | encerrar cache") for l in lines))
-check("7 compactacao: resultado medido", any("compactar " + BG in l for l in lines))
+text = report().split("== SHIZUKU ==")[0]
+real = [l.strip() for l in text.splitlines() if "PSI:" in l]
+print("PSI REAL NO RELATORIO:", real)
+check("R PSI real lido pelo app", any(re.search(r"PSI: \d+\.\d\d%", l) for l in real))
 
 # 11. Desativar com o app aberto
 open_app()

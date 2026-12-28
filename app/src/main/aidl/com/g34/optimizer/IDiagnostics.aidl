@@ -24,4 +24,5 @@ interface IDiagnostics {
     String compact(String pkg) = 19;
     String thermals() = 20;
     String countAppProcesses() = 21;
+    String memoryPressure() = 22;
 }

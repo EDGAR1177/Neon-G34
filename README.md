@@ -1,4 +1,4 @@
-# Neon G34 3.0-fase1 (projeto NEON X, fase 1)
+# Neon G34 3.1-fase1 (projeto NEON X, fase 1)
 
 Para Moto G34 5G com Android 15 e Shizuku, sem root. Um único modo: **Estabilidade Gamer**.
 Não altera resolução, DPI, escala, taxa de atualização, CPU nem GPU.
@@ -19,8 +19,11 @@ Antes de desinstalar ou limpar os dados, toque em **Restaurar modificações**.
 | Faixa de espera 30 nos apps escolhidos | sempre | relendo a faixa |
 | Bloquear segundo plano dos apps escolhidos | sempre | relendo o ajuste |
 | Não perturbe | se você ligar | relendo o estado |
-| Encerrar processos em cache | menos de 40% da RAM livre | contando processos |
+| Encerrar processos em cache | só com pressão real de memória | contando processos |
 | Compactar memória do que continuar aberto | idem, sem aquecimento severo | RAM antes e depois |
+
+Pressão real de memória: aviso de pouca memória do Android, ou PSI do kernel (`/proc/pressure/memory`,
+"some avg10") a partir de 7%. A RAM livre sozinha não dispara nada. É conferida quando o jogo abre.
 
 Estados de cada operação: CONFIRMADA, PENDENTE, FALHOU ou NÃO SUPORTADA.
 

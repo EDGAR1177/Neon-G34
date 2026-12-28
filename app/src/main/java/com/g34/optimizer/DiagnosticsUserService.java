@@ -182,6 +182,11 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run(60_000, "dumpsys", "thermalservice");
     }
 
+    @Override
+    public String memoryPressure() {
+        return run("cat", "/proc/pressure/memory");
+    }
+
     /** Quantos processos pertencem a apps (usuario u0_a...). */
     @Override
     public String countAppProcesses() {

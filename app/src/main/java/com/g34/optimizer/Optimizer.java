@@ -13,6 +13,7 @@ import android.telecom.TelecomManager;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -49,17 +50,26 @@ final class Optimizer {
     }
 
     /**
-     * So com memoria apertada: encerra o que esta em cache nos apps escolhidos e compacta o que o Android
+     * So com pressao real de memoria: encerra o que esta em cache nos apps escolhidos e compacta o que o Android
      * mantiver. Conta antes e depois.
      */
     private static void freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps,
             List<String> ops) {
         MonitorService.Reading r = MonitorService.read(context);
-        if (!Rules.needsMemory(r.freeMb, r.totalMb, r.lowMemory)) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "memoria suficiente (" + r.freeMb + " de " + r.totalMb
-                    + " MB livres): nada encerrado nem compactado"));
+        double psi = device.memoryPressure();
+        // So no emulador de teste (ANY_DEVICE): simula o PSI, que nao da para provocar de forma confiavel.
+        if (BuildConfig.ANY_DEVICE) {
+            String fake = Settings.Global.getString(context.getContentResolver(), "neonx_test_psi");
+            if (fake != null) psi = Double.parseDouble(fake);
+        }
+        String signals = "aviso de pouca memória do Android: " + (r.lowMemory ? "sim" : "não") + "; PSI: "
+                + (Double.isNaN(psi) ? "indisponível" : String.format(Locale.ROOT, "%.2f%%", psi));
+        if (!Rules.memoryPressure(r.lowMemory, psi)) {
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "sem pressão de memória (" + signals
+                    + "): nada encerrado nem compactado"));
             return;
         }
+        ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "pressão de memória detectada (" + signals + ")"));
         boolean hot = r.thermal >= PowerManager.THERMAL_STATUS_SEVERE;
         Map<String, Integer> running = new LinkedHashMap<>();
         for (String pkg : apps) {

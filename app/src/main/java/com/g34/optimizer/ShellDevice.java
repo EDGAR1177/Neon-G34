@@ -79,6 +79,15 @@ abstract class ShellDevice implements Engine.Device {
         return Integer.parseInt(text(service().countAppProcesses()).trim());
     }
 
+    /** PSI de memoria, ou NaN se o aparelho nao deixar ler. */
+    double memoryPressure() {
+        try {
+            return Rules.parsePressure(text(service().memoryPressure()));
+        } catch (Exception e) {
+            return Double.NaN;
+        }
+    }
+
     void startFrames() throws Exception {
         text(service().startFrames());
     }

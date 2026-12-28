@@ -15,6 +15,8 @@ public final class Rules {
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
     private static final Pattern MODES = Pattern.compile("available game modes: \\[([a-z, ]*)\\]");
 
+    private static final Pattern PRESSURE = Pattern.compile("(?m)^some avg10=([0-9]+(?:\\.[0-9]+)?)\\b");
+
     private Rules() { }
 
     /** Faixa 30 ("frequent") e bloqueio de segundo plano nos apps escolhidos; Nao perturbe se autorizado. */
@@ -30,9 +32,24 @@ public final class Rules {
         return list;
     }
 
-    /** So encerra e compacta quando a memoria esta apertada: menos de 40% livre ou aviso do Android. */
-    public static boolean needsMemory(long freeMb, long totalMb, boolean low) {
-        return low || freeMb * 100 < totalMb * 40;
+    /**
+     * Referencia do lmkd do Android: espera parcial por memoria de 70 ms a cada segundo (7%) ja conta como
+     * pressao. Aqui vale a media de 10 s, que ignora picos curtos.
+     */
+    static final double PRESSURE_PERCENT = 7;
+
+    /**
+     * So encerra e compacta com sinal real de pressao: o aviso de pouca memoria do Android ou o PSI do kernel.
+     * PSI NaN = indisponivel. A quantidade de RAM livre, sozinha, nao decide nada.
+     */
+    public static boolean memoryPressure(boolean lowMemory, double psiSomeAvg10) {
+        return lowMemory || psiSomeAvg10 >= PRESSURE_PERCENT;
+    }
+
+    /** "some avg10" de /proc/pressure/memory, em %. NaN se o texto nao for reconhecido. */
+    static double parsePressure(String text) {
+        Matcher m = PRESSURE.matcher(text);
+        return m.find() ? Double.parseDouble(m.group(1)) : Double.NaN;
     }
 
     /** Saida de "am get-standby-bucket PKG": um numero conhecido. */
