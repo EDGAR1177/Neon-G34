@@ -24,6 +24,7 @@ Antes de desinstalar ou limpar os dados, toque em **Restaurar modificações**.
 
 Pressão real de memória: aviso de pouca memória do Android, ou PSI do kernel (`/proc/pressure/memory`,
 "some avg10") a partir de 7%. A RAM livre sozinha não dispara nada. É conferida quando o jogo abre.
+No Android 15 emulado o PSI é negado ao shell; aí vale só o aviso do Android.
 
 Estados de cada operação: CONFIRMADA, PENDENTE, FALHOU ou NÃO SUPORTADA.
 

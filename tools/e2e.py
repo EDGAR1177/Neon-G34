@@ -287,7 +287,7 @@ check("7 encerrar cache confirmado por contagem", any(l.startswith("CONFIRMADA |
 check("7 compactacao: resultado medido", any("compactar " + BG in l for l in lines))
 sh("settings delete global neonx_test_psi")
 
-# O PSI verdadeiro precisa ser lido pelo app atraves do Shizuku.
+# Sem simulacao: o PSI verdadeiro, lido atraves do Shizuku.
 home()
 sh(f"am start -n {GAME}/com.neonx.test.Main")
 wait_for(restricted, 45)
@@ -297,7 +297,12 @@ open_app()
 text = report().split("== SHIZUKU ==")[0]
 real = [l.strip() for l in text.splitlines() if "PSI:" in l]
 print("PSI REAL NO RELATORIO:", real)
-check("R PSI real lido pelo app", any(re.search(r"PSI: \d+\.\d\d%", l) for l in real))
+# Se o Android negar a leitura ao shell, o app tem que dizer "indisponivel" e nao encerrar nada.
+denied = "Permission denied" in sh("cat /proc/pressure/memory")
+check("R PSI real: relatorio diz o que o Android permite",
+      any(("PSI: indisponível" in l) if denied else re.search(r"PSI: \d+\.\d\d%", l) for l in real))
+check("R PSI real: sem sinal de pressao nada e encerrado",
+      not re.search("encerrar cache|compactar " + BG, text))
 
 # 11. Desativar com o app aberto
 open_app()
