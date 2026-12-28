@@ -68,11 +68,11 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     @Override
     public String getFixedPerformance() {
         String dump = run(60_000, "dumpsys", "power");
-        if (!dump.startsWith("0\\n")) return dump;
+        if (!dump.startsWith("0\n")) return dump;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
                 "(?i)(?:mFixedPerformanceModeEnabled|fixedPerformanceModeEnabled)\\s*[=:]\\s*(true|false)\\b").matcher(dump);
-        return m.find() ? "0\\n" + m.group(1).toLowerCase(java.util.Locale.ROOT)
-                : "2\\nestado do modo fixo nao exposto pelo Power HAL";
+        return m.find() ? "0\n" + m.group(1).toLowerCase(java.util.Locale.ROOT)
+                : "2\nestado do modo fixo nao exposto pelo Power HAL";
     }
 
     @Override
