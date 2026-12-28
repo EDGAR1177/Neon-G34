@@ -99,6 +99,28 @@ public class EngineTest {
     }
 
     @Test
+    public void resetByAndroidDuringGameCanBeAppliedAgainWithoutLosingOriginal() {
+        String refreshKey = Engine.DISPLAY_REFRESH + "sistema";
+        String gameKey = Engine.GAME_MODE + GAME;
+        device.values.put(refreshKey, "120.0|60.0");
+        device.values.put(gameKey, "standard|0");
+        optimize();
+        assertEquals("60.0|60.0", device.values.get(refreshKey));
+        assertEquals("custom|60", device.values.get(gameKey));
+
+        // Simula o Android retornando os valores ao estado original durante o jogo.
+        device.values.put(refreshKey, "120.0|60.0");
+        device.values.put(gameKey, "standard|0");
+        optimize();
+
+        assertEquals("60.0|60.0", device.values.get(refreshKey));
+        assertEquals("custom|60", device.values.get(gameKey));
+        engine.restoreAll(false);
+        assertEquals("120.0|60.0", device.values.get(refreshKey));
+        assertEquals("standard|0", device.values.get(gameKey));
+    }
+
+    @Test
     public void displayRefreshIsLimitedToSixtyDuringGameAndRestored() {
         String key = Engine.DISPLAY_REFRESH + "sistema";
         device.values.put(key, "120.0|60.0");
