@@ -77,7 +77,7 @@ public class ShizukuDevice extends ShellDevice {
                 new ComponentName(context.getPackageName(), DiagnosticsUserService.class.getName()))
                 .daemon(false)
                 .processNameSuffix("diag")
-                .version(10), CONNECTION);
+                .version(11), CONNECTION);
         if (!latch.await(10, TimeUnit.SECONDS) || service == null) throw fail("Shizuku nao respondeu");
         return service;
     }
