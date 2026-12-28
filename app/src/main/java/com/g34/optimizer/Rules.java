@@ -38,7 +38,10 @@ public final class Rules {
         list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|" + gameFps));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
+            // Duas protecoes independentes de AppOps: execucao em segundo plano
+            // e inicio de operacoes em segundo plano. Ambas sao registradas e restauradas.
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
+            list.add(new Engine.Change(Engine.RUN_IN_BACKGROUND, app, "ignore"));
         }
         if (dnd) list.add(new Engine.Change(Engine.DND, "sistema", "1"));
         return list;
