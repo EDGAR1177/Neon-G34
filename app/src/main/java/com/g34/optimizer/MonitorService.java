@@ -23,7 +23,7 @@ import java.util.Locale;
 public class MonitorService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "monitor";
-    private static final long WATCH_INTERVAL_MS = 5_000, STATUS_INTERVAL_MS = 30_000;
+    private static final long WATCH_INTERVAL_MS = 10_000, STATUS_INTERVAL_MS = 60_000;
     private HandlerThread thread;
     private Handler handler;
     private AppState state;
