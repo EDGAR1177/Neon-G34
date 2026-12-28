@@ -36,6 +36,8 @@ public final class Rules {
         // Tenta limitar qualquer jogo reconhecido a 60 FPS pelo Game Mode.
         // ShellDevice so aplica se o Android oferecer custom e nao houver override preexistente.
         list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|" + gameFps));
+        // Perfil global temporario: so e aplicado apos leitura verificavel e filtro termico no motor.
+        list.add(new Engine.Change(Engine.FIXED_PERFORMANCE, "sistema", "true"));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
             // Duas protecoes independentes de AppOps: execucao em segundo plano
