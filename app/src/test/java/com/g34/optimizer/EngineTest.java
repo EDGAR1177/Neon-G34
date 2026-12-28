@@ -158,6 +158,15 @@ public class EngineTest {
     }
 
     @Test
+    public void memoryWorkIsSuspendedWhenDeviceIsWarm() {
+        assertTrue(!Rules.suspendMemoryWork(0, 41.9f));
+        assertTrue(!Rules.suspendMemoryWork(1, Float.NaN));
+        assertTrue(Rules.suspendMemoryWork(2, 38.0f));
+        assertTrue(Rules.suspendMemoryWork(0, 42.0f));
+        assertTrue(Rules.suspendMemoryWork(5, Float.NaN));
+    }
+
+    @Test
     public void memoryIsOnlyFreedUnderRealPressure() {
         assertTrue(!Rules.memoryPressure(false, Double.NaN)); // sem indicador confiavel: nada
         assertTrue(!Rules.memoryPressure(false, 0));
