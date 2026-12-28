@@ -22,6 +22,11 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         append(out, "getprop", "ro.build.version.release");
         if (Rules.validPackage(game)) {
             append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
+            // Descobre o que o fabricante realmente oferece para este jogo.
+            // Apenas consulta; nenhum Game Mode e ativado ou alterado.
+            append(out, "cmd", "game", "list-modes", game);
+            append(out, "cmd", "game", "list-configs", game);
+            append(out, "device_config", "get", "game_overlay", game);
         }
         append(out, "dumpsys", "thermalservice");
         return out.toString();
