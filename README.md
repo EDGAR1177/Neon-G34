@@ -34,6 +34,12 @@ O bloqueio em segundo plano pode reduzir atividade de apps selecionados, mas tam
 
 Para encerrar, desative **Estabilidade Gamer**. Use **Restaurar modificações** antes de desinstalar o app ou limpar seus dados. Se o Shizuku parar, a restauração pode ficar pendente até que ele seja iniciado novamente.
 
+## Auditoria Android 14/15+
+
+O diagnóstico consulta, sem alterar, os valores reportados para `max_phantom_processes` e `settings_enable_monitor_phantom_procs`, além dos tamanhos atuais dos buffers com `logcat -g`. Esses dados servem para identificar configurações do firmware; o NEON não desativa o Phantom Process Killer, não aumenta seu limite para um valor extremo e não encerra o `logd`. Essas ações podem enfraquecer a proteção do sistema, aumentar consumo ou remover registros úteis, sem evidência de que melhorem a fluidez do jogo.
+
+O diagnóstico também lista os modos Game Mode disponibilizados para o jogo. O modo `performance` só será considerado se o firmware o anunciar, mas não será forçado junto do perfil custom de FPS: isso pode substituir ou conflitar com o limite personalizado. A disponibilidade do modo não prova que o Android migre o jogo para núcleos específicos, nem garante aumento de desempenho.
+
 ## Segurança e limites
 
 - O NEON salva o valor original antes de tentar alterar uma configuração.
