@@ -38,6 +38,11 @@ public final class Rules {
      */
     static final double PRESSURE_PERCENT = 7;
 
+    /** Suspende limpeza de memoria em estado termico MODERATE (2) ou bateria a 42 C. */
+    public static boolean suspendMemoryWork(int thermalStatus, float batteryC) {
+        return thermalStatus >= 2 || (!Float.isNaN(batteryC) && batteryC >= 42f);
+    }
+
     /**
      * So encerra e compacta com sinal real de pressao: o aviso de pouca memoria do Android ou o PSI do kernel.
      * PSI NaN = indisponivel. A quantidade de RAM livre, sozinha, nao decide nada.
