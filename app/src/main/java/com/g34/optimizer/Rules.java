@@ -14,7 +14,7 @@ public final class Rules {
     private static final Pattern CURRENT_MODE =
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
     private static final Pattern MODES = Pattern.compile("available game modes: \\[([a-z, ]*)\\]");
-
+    private static final Pattern PRESSURE = Pattern.compile("(?m)^some avg10=([0-9]+(?:\\.[0-9]+)?)\\b");
 
     private Rules() { }
 
@@ -32,6 +32,19 @@ public final class Rules {
         return list;
     }
 
+
+
+    /** Le apenas os parsers de saidas usados pelo adaptador; nao ativa limpeza de memoria. */
+    static double parsePressure(String text) {
+        Matcher m = PRESSURE.matcher(text);
+        return m.find() ? Double.parseDouble(m.group(1)) : Double.NaN;
+    }
+
+    /** Saida de "am get-standby-bucket PKG": um numero conhecido. */
+    public static String parseBucket(String output) {
+        String value = output.trim();
+        return value.matches("5|10|20|30|40|45|50") ? value : null;
+    }
 
     public static boolean validPackage(String pkg) {
         return pkg != null && PACKAGE.matcher(pkg).matches();
