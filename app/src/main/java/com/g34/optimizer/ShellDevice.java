@@ -63,15 +63,12 @@ abstract class ShellDevice implements Engine.Device {
             if (state.length != 2 || !state[0].matches("standard|performance|battery|custom")
                     || !state[1].matches("0|60")) throw fail("estado de Game Mode invalido");
             if (state[0].equals("custom") && state[1].equals("60")) {
+                // Android aplica o modo custom ao executar "cmd game set".
                 text(service().setGameModeFps(pkg, "60"));
-                try {
-                    text(service().setGameMode(pkg, "custom"));
-                } catch (Exception e) {
-                    try { text(service().setGameModeFps(pkg, "0")); } catch (Exception ignored) { }
-                    throw e;
-                }
             } else {
-                text(service().setGameModeFps(pkg, "0"));
+                // O reset sem --mode remove somente overrides do usuario; a preflight exige
+                // que nao existam overrides anteriores, preservando as configuracoes OEM.
+                text(service().resetGameModeConfig(pkg));
                 text(service().setGameMode(pkg, state[0]));
             }
         } else throw fail("tipo de ajuste desconhecido");
@@ -136,6 +133,9 @@ abstract class ShellDevice implements Engine.Device {
         String configs = text(service().listConfigs(pkg));
         if (configs.matches("(?is).*(downscal|scaling)\\w*\\s*[:=]\\s*0?\\.\\d.*")) {
             return "o jogo tem uma configuracao de resolucao reduzida";
+        }
+        if (!configs.contains("No interventions found")) {
+            return "o Android ja possui intervencoes configuradas para o jogo; mantidas";
         }
         String modes = text(service().listModes(pkg));
         if ("custom".equals(Rules.parseCurrentMode(modes))) {
