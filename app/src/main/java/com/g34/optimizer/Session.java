@@ -196,7 +196,7 @@ final class Session {
                 || !texts(ops, Ops.APPLY, Ops.PENDING).isEmpty()
                 || !texts(ops, Ops.APPLY, Ops.UNSUPPORTED).isEmpty()
                 || !texts(ops, Ops.CHECK, Ops.FAILED).isEmpty();
-        return problems ? "RESTRIÇÕES DE SEGUNDO PLANO PARCIALMENTE APLICADAS" : "RESTRIÇÕES DE SEGUNDO PLANO APLICADAS E VERIFICADAS";
+        return problems ? "RESTRIÇÕES DE SEGUNDO PLANO PARCIALMENTE APLICADAS" : "RESTRIÇÃO DE SEGUNDO PLANO APLICADA E VERIFICADA; BENEFÍCIO NO JOGO NÃO COMPROVADO";
     }
 
     private static void block(StringBuilder s, String title, List<String> lines) {
