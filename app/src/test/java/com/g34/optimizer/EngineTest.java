@@ -271,6 +271,17 @@ public class EngineTest {
     }
 
     @Test
+    public void rulesKeepThermalFortyFiveFpsDuringRevalidation() {
+        List<Engine.Change> changes = Rules.changes(GAME, Arrays.asList(APP), false, "45");
+        boolean found = false;
+        for (Engine.Change change : changes) {
+            if (change.type.equals(Engine.GAME_MODE) && change.pkg.equals(GAME)
+                    && change.value.equals("custom|45")) found = true;
+        }
+        assertTrue(found);
+    }
+
+    @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
         List<Engine.Change> normal = Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false);
         assertEquals(3, normal.size());
