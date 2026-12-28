@@ -31,5 +31,5 @@ interface IDiagnostics {
     String setDisplayRefresh(String value) = 26;
     String getFixedPerformance() = 27;
     String setFixedPerformance(String value) = 28;
-    String runStorageMaintenance() = 29;
+    String runStorageMaintenance(String gamePackage) = 29;
 }
