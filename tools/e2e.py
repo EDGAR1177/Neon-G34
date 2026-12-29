@@ -98,10 +98,17 @@ def stop_shizuku():
     time.sleep(4)
 
 
+def appop():
+    """'default' e 'sem ajuste' sao a mesma coisa para o Android."""
+    out = sh(f"cmd appops get {BG} RUN_ANY_IN_BACKGROUND")
+    found = re.search(r"RUN_ANY_IN_BACKGROUND: (\w+)", out)
+    return found.group(1) if found else "default"
+
+
 def state():
     """Tudo que o otimizador pode mudar, lido direto do Android."""
     return {
-        "appops": sh(f"cmd appops get {BG} RUN_ANY_IN_BACKGROUND").split(";")[0].replace("\n", " "),
+        "appops": appop(),
         "bucket": sh(f"am get-standby-bucket {BG}"),
         "mode": sh(f"cmd game list-modes {GAME}"),
         "configs": sh(f"cmd game list-configs {GAME}").replace("\n", " "),
@@ -114,8 +121,8 @@ def state():
 
 def applied(s, scaling="-1.0"):
     return {
-        "segundo plano ignore": "ignore" in s["appops"],
-        "faixa rare": s["bucket"] == "40",
+        "segundo plano ignore": s["appops"] == "ignore",
+        "faixa rare ou mais restrita": int(s["bucket"]) >= 40,
         "modo performance": "current mode: performance" in s["mode"],
         "overlay 60 FPS": f"Game Mode:2,Scaling:{scaling},Use Angle:false,Fps:60" in s["configs"],
         "tela 60 Hz": s["peak"] == "60.0" and s["min"] == "60.0",

@@ -77,14 +77,14 @@ do_restore() {
   # Game Mode primeiro: o modo performance depende do overlay.
   { grep '^mode|' "$STATE"; grep -v '^mode|' "$STATE"; } > "$STATE.list"
   while IFS= read -r line <&3; do
-    key=${line%%=*}; orig=${line#*=}; type=${key%%|*}; pkg=${key#*|}
+    key=${line%%=*}; orig=${line#*=}; type=${key%%"|"*}; pkg=${key#*"|"}
     case $type in
       appops) cmd appops set "$pkg" $OP "$orig" >/dev/null 2>&1; now=$(appop "$pkg"); [ "$now" = "$orig" ];;
       standby) am set-standby-bucket "$pkg" "$orig" >/dev/null 2>&1; now=$(bucket "$pkg"); [ "$now" = "$orig" ];;
       mode) cmd game mode "$orig" "$pkg" >/dev/null 2>&1; now=$(mode_now "$pkg"); [ "$now" = "$orig" ];;
       setting) setting_put "$pkg" "$orig"; now=$(setting "$pkg"); same "$now" "$orig";;
       overlay)
-        config=${orig%%;*}; old=${orig#*;}
+        config=${orig%%";"*}; old=${orig#*";"}
         overlay_put "$pkg" "$config"
         if [ "$(perf_config "$pkg")" != "$old" ]; then
           if [ -n "$old" ]; then
