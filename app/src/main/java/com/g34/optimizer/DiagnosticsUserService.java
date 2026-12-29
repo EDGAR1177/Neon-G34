@@ -11,6 +11,87 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     private static final int LIMIT = 6000;
 
     @Override
+    public String execute(String[] command) {
+        try {
+            if (!allowedCommand(command)) {
+                return new org.json.JSONObject().put("exitCode", 126)
+                        .put("stdout", "").put("stderr", "comando fora da lista permitida").toString();
+            }
+            return runStructured(command);
+        } catch (Exception e) {
+            try {
+                return new org.json.JSONObject().put("exitCode", -1)
+                        .put("stdout", "").put("stderr", e.toString()).toString();
+            } catch (org.json.JSONException impossible) {
+                return "{\\"exitCode\\":-1,\\"stdout\\":\\",\\"stderr\\":\\"erro interno\\"}";
+            }
+        }
+    }
+
+    private static boolean allowedCommand(String[] c) {
+        if (c == null || c.length == 0) return false;
+        if (c.length == 5 && c[0].equals("cmd") && c[1].equals("appops")
+                && c[2].equals("get") && Rules.validPackage(c[3]))
+            return c[4].matches("RUN_ANY_IN_BACKGROUND|RUN_IN_BACKGROUND");
+        if (c.length == 6 && c[0].equals("cmd") && c[1].equals("appops")
+                && c[2].equals("set") && Rules.validPackage(c[3]))
+            return c[4].matches("RUN_ANY_IN_BACKGROUND|RUN_IN_BACKGROUND")
+                    && c[5].matches("allow|ignore|deny|default|foreground");
+        if (c.length == 4 && c[0].equals("cmd") && c[1].equals("game")
+                && c[2].matches("list-modes|list-configs") && Rules.validPackage(c[3])) return true;
+        if (c.length == 5 && c[0].equals("cmd") && c[1].equals("game")
+                && c[2].equals("mode") && c[3].matches("standard|performance|battery|custom")
+                && Rules.validPackage(c[4])) return true;
+        if (c.length == 6 && c[0].equals("cmd") && c[1].equals("game") && c[2].equals("set")
+                && c[3].equals("--fps") && c[4].matches("45|60") && Rules.validPackage(c[5])) return true;
+        if (c.length == 2 && c[0].equals("dumpsys") && c[1].equals("thermalservice")) return true;
+        if (c.length == 4 && c[0].equals("settings") && c[1].equals("get")
+                && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate")) return true;
+        if (c.length == 5 && c[0].equals("settings") && c[1].equals("put")
+                && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate")
+                && c[4].matches("unset|0(?:\\\\.0+)?|(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\\\.[0-9]+)?")) return true;
+        return c.length == 4 && c[0].equals("settings") && c[1].equals("delete")
+                && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate");
+    }
+
+    private String runStructured(String[] command) throws Exception {
+        Process process = new ProcessBuilder(command).start();
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        Thread outReader = new Thread(() -> copy(process.getInputStream(), stdout));
+        Thread errReader = new Thread(() -> copy(process.getErrorStream(), stderr));
+        outReader.start();
+        errReader.start();
+        if (!process.waitFor(15, TimeUnit.SECONDS)) {
+            process.destroyForcibly();
+            outReader.join(1000);
+            errReader.join(1000);
+            return new org.json.JSONObject().put("exitCode", -1).put("stdout", "")
+                    .put("stderr", "tempo esgotado").toString();
+        }
+        outReader.join(2000);
+        errReader.join(2000);
+        return new org.json.JSONObject()
+                .put("exitCode", process.exitValue())
+                .put("stdout", stdout.toString("UTF-8").trim())
+                .put("stderr", stderr.toString("UTF-8").trim()).toString();
+    }
+
+    private static void copy(InputStream input, ByteArrayOutputStream output) {
+        try (InputStream in = input) {
+            byte[] buffer = new byte[4096];
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                synchronized (output) {
+                    if (output.size() < LIMIT) output.write(buffer, 0, Math.min(n, LIMIT - output.size()));
+                }
+            }
+        } catch (Exception ignored) {
+            // O processo pode terminar antes de fechar o descritor.
+        }
+    }
+
+    @Override
     public void destroy() {
         System.exit(0);
     }
