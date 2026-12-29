@@ -23,7 +23,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 return new org.json.JSONObject().put("exitCode", -1)
                         .put("stdout", "").put("stderr", e.toString()).toString();
             } catch (org.json.JSONException impossible) {
-                return "{\\"exitCode\\":-1,\\"stdout\\":\\"\\",\\"stderr\\":\\"erro interno\\"}";
+                return "{\"exitCode\":-1,\"stdout\":\"\",\"stderr\":\"erro interno\"}";
             }
         }
     }
@@ -90,7 +90,8 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 }
             }
         } catch (Exception e) {
-            // O processo pode terminar antes de fechar o descritor.
+            try { output.write(("\\n[falha ao ler saída: " + e + "]").getBytes("UTF-8")); }
+            catch (Exception secondary) { throw new IllegalStateException("falha registrando erro de leitura", secondary); }
         }
     }
 
