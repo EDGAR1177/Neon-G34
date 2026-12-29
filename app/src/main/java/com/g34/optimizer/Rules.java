@@ -124,7 +124,20 @@ public final class Rules {
 
     /** O Android respondeu que o jogo nao tem nenhuma intervencao? */
     public static boolean noInterventions(String configs) {
-        return configs.contains("No intervention found");
+        return configs.contains("No intervention found") || configs.contains("No interventions found");
+    }
+
+    /** Motivo estável para pular Game Mode quando a OEM já configurou escala/resolução. */
+    static String gameModeSkipReason(String configs) {
+        if (configs == null) return "resposta de configurações ausente";
+        if (configs.matches("(?is).*downscaleFactor\\\\s*[:=]\\\\s*0?\\\\.\\\\d.*")
+                || configs.matches("(?is).*Scaling\\\\s*[:=]\\\\s*0?\\\\.\\\\d.*")) {
+            return "o jogo tem uma configuração de resolução reduzida";
+        }
+        if (!noInterventions(configs) && !configs.contains("interventions: ")) {
+            return "formato de intervenções desconhecido; não alterar";
+        }
+        return null;
     }
 
     public static boolean hasCustomConfig(String output) {
