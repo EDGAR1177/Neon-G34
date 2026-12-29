@@ -61,7 +61,22 @@ final class DiagnosticProbe {
         rows.add(new Row("MemoryCheck", "cat /proc/pressure/memory", memory.exitCode,
                 "leitura pontual", memory.stdout.trim(),
                 memory.succeeded() ? "CONFIRMADO" : "NAO_SUPORTADO"));
+
+        String power = new ShizukuDevice(context).service().getFixedPerformance();
+        int split = power.indexOf('\n');
+        int powerExit = split < 0 ? -1 : parseExit(power.substring(0, split));
+        String powerText = split < 0 ? power : power.substring(split + 1).trim();
+        CommandResult powerResult = new CommandResult(powerExit, powerText, "");
+        rows.add(new Row("Power HAL", "dumpsys power (estado do modo fixo)", powerExit,
+                "somente leitura", powerText, ThermalGuard.powerHalStatus(powerResult).split(":", 2)[0]));
+        rows.add(new Row("SessionShield", "WRITE_SETTINGS / brilho automático", 126,
+                "não alterado", SessionShield.brightnessSupport(), "NAO_SUPORTADO"));
         return rows;
+    }
+
+    private static int parseExit(String value) {
+        try { return Integer.parseInt(value.trim()); }
+        catch (NumberFormatException e) { return -1; }
     }
 
     private Row probeEntry(Engine.Entry entry) throws Exception {
@@ -90,6 +105,10 @@ final class DiagnosticProbe {
             result = new CommandResult(!peak.succeeded() ? peak.exitCode : min.exitCode,
                     peak.stdout.trim() + "|" + min.stdout.trim(), peak.stderr + min.stderr);
             after = result.stdout.trim().replace("null", "unset");
+        } else if (Engine.BUCKET.equals(entry.type)) {
+            command = "am get-standby-bucket " + entry.pkg;
+            result = runner.execute("am","get-standby-bucket",entry.pkg);
+            after = Rules.parseBucket(result.stdout);
         } else if (Engine.DND.equals(entry.type)) {
             command = "settings get global zen_mode";
             result = runner.execute("settings","get","global","zen_mode");
