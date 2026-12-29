@@ -105,6 +105,16 @@ final class GameWatcher {
             state.prefs.edit().putBoolean("running_ops", true).apply();
             boolean retry = false;
             try {
+                if (state.prefs.getLong("memory_check_session", -1L) != s.start) {
+                    try {
+                        CommandResult memory = MemoryCheck.read(new ShizukuCommandRunner(new ShizukuDevice(context)));
+                        state.history("MemoryCheck inicial: exitCode=" + memory.exitCode + ", PSI=" + memory.stdout.trim()
+                                + (memory.stderr.isEmpty() ? "" : ", stderr=" + memory.stderr));
+                    } catch (Exception memoryError) {
+                        state.history("MemoryCheck inicial não suportado: " + memoryError);
+                    }
+                    state.prefs.edit().putLong("memory_check_session", s.start).apply();
+                }
                 state.dropPending(s.start);
                 List<String> ops = Optimizer.apply(context, s.game);
                 state.addOps(s.start, ops);
