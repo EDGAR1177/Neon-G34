@@ -21,6 +21,13 @@ final class AppOpsOptimizer {
         this.state = state;
     }
 
+    static List<String> diagnosticTargets(String activeGame) {
+        Set<String> targets = new LinkedHashSet<>(DEFAULT_TARGETS);
+        if ("com.opencloudgaming.opennow".equals(activeGame)) targets.remove("com.opencloudgaming.opennow");
+        else targets.add("com.opencloudgaming.opennow");
+        return new ArrayList<>(targets);
+    }
+
     List<Engine.Change> changes(String activeGame) {
         Set<String> targets = new LinkedHashSet<>(DEFAULT_TARGETS);
         targets.remove(activeGame);
