@@ -19,7 +19,7 @@
     </queries>
 
     <application
-        android:label="Neon G34"
+        android:label="NEON X"
         android:icon="@drawable/ic_neon"
         android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -48,7 +48,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitoramento leve de memoria e temperatura durante jogos" />
+                android:value="Detecção de jogos e execução de intervenções reversíveis de estabilidade" />
         </service>
 
         <provider
