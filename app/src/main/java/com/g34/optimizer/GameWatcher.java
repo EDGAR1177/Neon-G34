@@ -38,6 +38,8 @@ final class GameWatcher {
     private String thermalFps = "60";
     private long thermalModeChangedAt;
     private long lastThermalAttempt;
+    private long lastThermalDumpAt;
+    private ThermalGuard.Reading thermalSnapshot;
     private long lastReconcile;
     private static final long RECONCILE_MILLIS = 180_000;
 
@@ -221,7 +223,12 @@ final class GameWatcher {
         }
         MonitorService.Reading reading = MonitorService.read(context);
         long now = System.currentTimeMillis();
-        String target = governor.read(reading.thermal, reading.batteryC, reading.headroom);
+        ThermalGuard.Reading dump = thermalSnapshot(now);
+        int thermalStatus = dump == null || dump.status < 0 ? reading.thermal
+                : Math.max(reading.thermal, dump.status);
+        String target = governor.read(thermalStatus, reading.batteryC, reading.headroom);
+        if (dump != null && dump.severe()) target = "45";
+        else if (dump != null && dump.skinC >= 42f && "45".equals(thermalFps)) target = null;
         if (target == null || target.equals(thermalFps)
                 || !ThermalGovernor.mayChange(now, lastThermalAttempt, thermalModeChangedAt)) return;
         lastThermalAttempt = now;
@@ -252,6 +259,25 @@ final class GameWatcher {
                 state.prefs.edit().putBoolean("running_ops", false).apply();
             }
         });
+    }
+
+    /** Lê os sensores battery/skin no máximo a cada 30 s; falhas ficam registradas. */
+    private ThermalGuard.Reading thermalSnapshot(long now) {
+        if (now - lastThermalDumpAt < 30_000) return thermalSnapshot;
+        lastThermalDumpAt = now;
+        try {
+            CommandResult result = new ShizukuCommandRunner(new ShizukuDevice(context))
+                    .execute("dumpsys", "thermalservice");
+            if (!result.succeeded()) {
+                state.history("ThermalGuard falhou: exitCode=" + result.exitCode + " " + result.detail());
+                return thermalSnapshot;
+            }
+            thermalSnapshot = ThermalGuard.parse(result.stdout);
+            return thermalSnapshot;
+        } catch (Exception e) {
+            state.history("ThermalGuard indisponível: " + e);
+            return thermalSnapshot;
+        }
     }
 
     private void releaseFixedPerformance(Session s) {
@@ -311,6 +337,8 @@ final class GameWatcher {
         thermalFps = "";
         state.prefs.edit().putString("thermal_fps", "").apply();
         lastThermalAttempt = 0;
+        lastThermalDumpAt = 0;
+        thermalSnapshot = null;
         lastReconcile = 0;
         lastApplyAttempt = 0;
         state.prefs.edit().putString("session_open", s.encode()).commit();
