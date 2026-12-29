@@ -18,6 +18,7 @@ import java.util.HashSet;
 
 /** O motor. Devolve cada operacao com o seu estado. Chamar somente em AppState.WORKER. */
 final class Optimizer {
+    private static final Set<String> UNSUPPORTED_GAME_MODE = java.util.Collections.synchronizedSet(new HashSet<>());
     private Optimizer() { }
 
     /** Executa o conjunto de intervenções para a sessão ativa. */
@@ -43,7 +44,12 @@ final class Optimizer {
             changes.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
             MonitorService.Reading thermal = MonitorService.read(context);
             String safeFps = thermal.hot() ? "45" : gameFps;
-            changes.add(GameModeOptimizer.change(game, safeFps));
+            if (!UNSUPPORTED_GAME_MODE.contains(game)) {
+                changes.add(GameModeOptimizer.change(game, safeFps));
+            } else {
+                ops.add(Ops.line(Ops.APPLY, Ops.UNSUPPORTED,
+                        "Game Mode " + game + ": incompatibilidade já detectada; sem nova tentativa"));
+            }
         }
 
         // AppOps é uma camada independente. Apps bancários e VPN ficam protegidos.
@@ -52,7 +58,12 @@ final class Optimizer {
 
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
-        for (Engine.Result result : results) ops.add(Ops.from(result));
+        for (Engine.Result result : results) {
+            if (Engine.GAME_MODE.equals(result.type) && result.outcome == Engine.Outcome.SKIPPED) {
+                UNSUPPORTED_GAME_MODE.add(game);
+            }
+            ops.add(Ops.from(result));
+        }
         if (changes.size() <= 2) {
             ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
                     "nenhum aplicativo elegível para restrição AppOps nesta sessão"));
