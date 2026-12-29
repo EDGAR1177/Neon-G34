@@ -224,43 +224,6 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("am", "set-standby-bucket", pkg, bucket);
     }
 
-    /** "am kill" so encerra processos em cache; nao e force-stop. */
-    @Override
-    public String killCached(String pkg) {
-        check(pkg);
-        return run("am", "kill", pkg);
-    }
-
-    /** Contadores de quadros do SurfaceFlinger: so em memoria, nada e gravado no aparelho. */
-    @Override
-    public String startFrames() {
-        run("dumpsys", "SurfaceFlinger", "--timestats", "-clear");
-        return run("dumpsys", "SurfaceFlinger", "--timestats", "-enable");
-    }
-
-    @Override
-    public String readFrames(String pkg) {
-        check(pkg);
-        String all = run(2_000_000, "dumpsys", "SurfaceFlinger", "--timestats", "-dump");
-        int newline = all.indexOf('\n');
-        if (newline < 0) return all;
-        String found = FrameStats.filter(all.substring(newline + 1), pkg);
-        return all.substring(0, newline + 1) + (found.length() > 100_000 ? found.substring(0, 100_000) : found);
-    }
-
-    @Override
-    public String stopFrames() {
-        return run("dumpsys", "SurfaceFlinger", "--timestats", "-disable");
-    }
-
-    /** Quantos processos do pacote existem agora (para conferir o que foi encerrado). */
-    @Override
-    public String countProcesses(String pkg) {
-        check(pkg);
-        List<String[]> found = processes(pkg);
-        return found == null ? "1\nnao foi possivel listar os processos" : "0\n" + found.size();
-    }
-
     @Override
     public String getOp(String pkg, String op) {
         check(pkg);
