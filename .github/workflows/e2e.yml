@@ -2,7 +2,7 @@ name: Testar o app no Android 15
 on:
   workflow_dispatch:
   push:
-    branches: [neonx-fase1]
+    branches: [neonx-fase1, neonx-v4]
 jobs:
   e2e:
     # Gasta muitos minutos do plano: so roda a pedido, com [e2e] na mensagem do commit.
