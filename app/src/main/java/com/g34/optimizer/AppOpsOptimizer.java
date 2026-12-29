@@ -35,6 +35,7 @@ final class AppOpsOptimizer {
         for (String pkg : targets) {
             if (Optimizer.eligibleBackgroundApp(context, state, pkg, activeGame)) {
                 changes.add(new Engine.Change(Engine.BACKGROUND, pkg, "ignore"));
+                changes.add(new Engine.Change(Engine.BUCKET, pkg, "30"));
             }
         }
         return changes;
