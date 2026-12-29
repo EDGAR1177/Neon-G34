@@ -251,7 +251,9 @@ public class MainActivity extends Activity {
             Session session = state.latestSession();
             String game = session == null ? "com.roblox.client" : session.game;
             String report = new DiagnosticProbe(this).export(game);
-            File file = new File(getCacheDir(), "NEON_G34_diagnostico.txt");
+            File reports = new File(getFilesDir(), "reports");
+            if (!reports.exists() && !reports.mkdirs()) throw new IllegalStateException("não foi possível criar a pasta de relatórios");
+            File file = new File(reports, "NEON_G34_diagnostico.txt");
             try (FileOutputStream out = new FileOutputStream(file)) {
                 out.write(report.getBytes(StandardCharsets.UTF_8));
             }
