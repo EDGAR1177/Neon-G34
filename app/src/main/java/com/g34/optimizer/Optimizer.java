@@ -20,7 +20,7 @@ import java.util.HashSet;
 final class Optimizer {
     private Optimizer() { }
 
-    /** Executado com o jogo aberto. */
+    /** Executa o conjunto de intervenções para a sessão ativa. */
     static List<String> apply(Context context, String game) {
         return apply(context, game, "60");
     }
@@ -36,23 +36,29 @@ final class Optimizer {
             ops.add(Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado"));
             return ops;
         }
-        ShizukuDevice device = new ShizukuDevice(context);
-        Engine engine = new Engine(device, state);
-        // Selecao automatica: apps usados nos ultimos 7 dias, sem exigir cadastro manual.
-        // O Android precisa liberar Acesso ao uso; sem isso, nao aplicamos restricoes as cegas.
-        Set<String> apps = automaticBackgroundApps(context, state, game);
-        List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
-        // FIXED_PERFORMANCE so entra com margem termica: nunca e ativado se o aparelho ja estiver quente.
+
+        Engine engine = new Engine(new ShizukuDevice(context), state);
+        List<Engine.Change> changes = new ArrayList<>();
+        changes.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
+
+        // O teto térmico só é alterado se o Game Mode for compatível e estiver sob controle do NEON.
         MonitorService.Reading thermal = MonitorService.read(context);
-        if (thermal.hot() || gameFps.equals("45")) changes.removeIf(change -> change.type.equals(Engine.FIXED_PERFORMANCE));
+        String safeFps = thermal.hot() ? "45" : gameFps;
+        changes.add(GameModeOptimizer.change(game, safeFps));
+
+        // AppOps é uma camada independente. Apps bancários e VPN ficam protegidos.
+        changes.addAll(new AppOpsOptimizer(context, state).changes(game));
+        if (state.prefs.getBoolean("use_dnd", false)) {
+            changes.add(new Engine.Change(Engine.DND, "sistema", "1"));
+        }
+
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
-        for (Engine.Result r : results) ops.add(Ops.from(r));
-        if (apps.isEmpty()) {
-            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app elegivel encontrado; verifique Acesso ao uso"));
+        for (Engine.Result result : results) ops.add(Ops.from(result));
+        if (changes.size() <= 2) {
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED,
+                    "nenhum aplicativo elegível para restrição AppOps nesta sessão"));
         }
-        // Nao encerra processos em cache nem compacta apps durante o jogo.
-        // Essas tarefas consomem CPU e podem provocar recargas; a RAM fica sob gestao do Android.
         return ops;
     }
 
