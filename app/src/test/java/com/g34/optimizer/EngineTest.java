@@ -467,4 +467,26 @@ public class EngineTest {
         assertEquals("allow", app());
         assertTrue(restarted.active().isEmpty());
     }
+
+    @Test
+    public void leftoverFpsLimitIsRemovedAfterReboot() {
+        Engine engine = new Engine(device, store);
+        String key = Engine.GAME_MODE + GAME;
+        device.values.put(key, "standard|0");
+        engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
+        device.values.put(key, "standard|60");
+        assertEquals(Engine.Outcome.RESTORED, engine.restore(Engine.GAME_MODE + "|" + GAME, false).outcome);
+        assertEquals("standard|0", device.values.get(key));
+    }
+
+    @Test
+    public void otherGameModeChosenOutsideIsStillKept() {
+        Engine engine = new Engine(device, store);
+        String key = Engine.GAME_MODE + GAME;
+        device.values.put(key, "standard|0");
+        engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
+        device.values.put(key, "performance|60");
+        assertEquals(Engine.Outcome.CONFLICT, engine.restore(Engine.GAME_MODE + "|" + GAME, false).outcome);
+        assertEquals("performance|60", device.values.get(key));
+    }
 }

@@ -79,7 +79,7 @@ final class Report {
         line(s, "Otimização habilitada", yes(state.enabled()));
         line(s, "Detecção de jogo e aplicação automática", proof(state, "ok_auto_apply"));
         line(s, "Restauração automática", proof(state, "ok_auto_restore"));
-        line(s, "Modos e intervenções Game Mode do jogo", "consultados no bloco de respostas do sistema; nenhum modo é alterado automaticamente");
+        line(s, "Modos e intervenções Game Mode do jogo", "durante o jogo o app cria um limite de 60 FPS (45 com aquecimento) e remove ao sair, se o jogo não tiver configuração própria");
         line(s, "Modo Performance do jogo (Android)", "não é ativado automaticamente: pode elevar consumo e aquecimento");
         line(s, "Limitar apps em segundo plano", evidence(state, Engine.BACKGROUND));
         line(s, "Faixa de espera", "não é alterada automaticamente pelo NEON");
@@ -92,7 +92,7 @@ final class Report {
         line(s, "Medição de FPS e travamentos", measured ? OK : latest == null ? UNTESTED
                 : FAIL + ": " + latest.frameNote);
         line(s, "Efeito na temperatura e no FPS", UNTESTED + " (o app não compara)");
-        line(s, "Resolução, DPI, escala e taxa de atualização", "não são alterados");
+        line(s, "Resolução, DPI e escala", "não são alterados (a tela só é limitada a 60 Hz durante o jogo e depois volta)");
 
         section(s, "AJUSTES ATIVOS");
         if (active.isEmpty()) s.append("nenhum\n");

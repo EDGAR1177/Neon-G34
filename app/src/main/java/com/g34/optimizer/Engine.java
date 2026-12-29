@@ -276,7 +276,7 @@ public class Engine {
                     save(map);
                     return log(e.type, e.pkg, Outcome.ALREADY, "o Android ja reclassificou o app");
                 }
-                if (!force && !current.equals(e.applied)) {
+                if (!force && !current.equals(e.applied) && !leftAfterReboot(e, current)) {
                     e.state = "CONFLITO";
                     save(map);
                     return log(e.type, e.pkg, Outcome.CONFLICT, "alterado por fora para " + current
@@ -297,6 +297,16 @@ public class Engine {
         e.state = "FALHA_AO_RESTAURAR";
         save(map);
         return log(e.type, e.pkg, Outcome.FAILED, "restauracao: " + failure);
+    }
+
+    /**
+     * Ao reiniciar, o Android 15 volta o jogo para "standard" mas guarda o limite de FPS criado
+     * pelo app. Essa sobra ainda e nossa e precisa ser removida.
+     */
+    private static boolean leftAfterReboot(Entry e, String current) {
+        return e.type.equals(GAME_MODE) && e.original.equals("standard|0")
+                && e.applied.startsWith("custom|")
+                && current.equals("standard|" + e.applied.substring("custom|".length()));
     }
 
     /** Esquece um registro que nao da para restaurar (ex.: app desinstalado). Nao altera o aparelho. */

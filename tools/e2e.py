@@ -42,11 +42,12 @@ def swipe(start, end):
     time.sleep(1)
 
 
-def tap(text, scroll=True, wait=2):
+def tap(text, scroll=True, wait=2, exact=False):
     """Toca no primeiro elemento cujo texto contem 'text' (sem diferenciar maiusculas)."""
     for attempt in range(7):
         for n in nodes():
-            if text.lower() in n.get("text", "").lower():
+            found = n.get("text", "").lower()
+            if found == text.lower() if exact else text.lower() in found:
                 x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                 sh(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
                 time.sleep(wait)
@@ -285,7 +286,7 @@ sh(f"am force-stop {GAME}")
 open_app()
 tap("Otimização nativa do jogo")
 tap("Jogo Teste", scroll=False)
-tap("Executar", scroll=False, wait=40)
+tap("Executar", scroll=False, wait=40, exact=True)
 found = ""
 for _ in range(8):
     found += screen()
