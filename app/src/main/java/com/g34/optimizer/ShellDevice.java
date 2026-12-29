@@ -147,9 +147,8 @@ abstract class ShellDevice implements Engine.Device {
             return "o sistema tem reducao de resolucao configurada para este jogo";
         }
         String configs = text(service().listConfigs(pkg));
-        if (configs.matches("(?is).*(downscal|scaling)\\w*\\s*[:=]\\s*0?\\.\\d.*")) {
-            return "o jogo tem uma configuracao de resolucao reduzida";
-        }
+        String skipReason = Rules.gameModeSkipReason(configs);
+        if (skipReason != null) return skipReason;
         if (!Rules.noInterventions(configs)) {
             return "o Android ja possui intervencoes configuradas para o jogo; mantidas";
         }
