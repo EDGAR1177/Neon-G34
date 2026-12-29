@@ -1,0 +1,20 @@
+adb install -r testgame/build/outputs/apk/game/debug/testgame-game-debug.apk
+G=com.neonx.testgame
+run() { echo "===== $*"; adb shell "$*" 2>&1; echo "[saida $?]"; }
+run "cmd game list-modes $G"
+run "cmd game list-configs $G"
+run "device_config get game_overlay $G"
+run "cmd game set --fps 60 $G"
+run "cmd game list-modes $G"
+run "cmd game list-configs $G"
+run "cmd game set --fps 45 $G"
+run "cmd game list-configs $G"
+run "cmd game reset $G"
+run "cmd game list-modes $G"
+run "cmd game list-configs $G"
+run "cmd game mode standard $G"
+run "cmd game list-modes $G"
+run "dumpsys power | grep -i -n -E 'fixed|performance'"
+run "cmd power set-fixed-performance-mode-enabled true"
+run "dumpsys power | grep -i -n -E 'fixed|performance'"
+run "cmd power set-fixed-performance-mode-enabled false"
