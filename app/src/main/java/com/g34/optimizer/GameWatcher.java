@@ -82,7 +82,7 @@ final class GameWatcher {
             leftAt = 0;
             if (session != null && !session.game.equals(foreground)) finish(session.lastSample, false);
             if (session == null) begin(now);
-            else if (now - session.lastSample >= SAMPLE_MILLIS) sample(now);
+            else if (now - session.lastSample >= SAMPLE_MILLIS) touchSession(now);
             applyOnce();
             reconcileIfNeeded();
             thermalControl();
@@ -297,14 +297,12 @@ final class GameWatcher {
     }
 
     private void begin(long now) {
-        MonitorService.Reading r = MonitorService.read(context);
-        Session s = Session.begin(foreground, now, r.freeMb, r.batteryC, r.thermal, r.headroom);
-        s.charging = plugged();
+        Session s = Session.begin(foreground, now, 0, Float.NaN, -1, Float.NaN);
         s.info.add("Modo: " + Rules.MODE);
-        s.info.add("Serviço: ativo");
+        s.info.add("Serviço: controlador automático ativo");
         s.info.add("Shizuku: " + (ShizukuDevice.authorized() ? "autorizado" : "indisponível ou sem autorização"));
-        s.info.add("Limite de segundo plano: apps usados nos últimos 7 dias, fora os protegidos");
-        s.frameNote = "FPS nao medidos durante a otimizacao para evitar instrumentacao global";
+        s.info.add("Apps bancários e VPN protegidos; AppOps limitado a alvos permitidos");
+        s.frameNote = "telemetria contínua de FPS/RAM removida do produto";
         session = s;
         loaded = false;
         applied = false;
@@ -320,17 +318,13 @@ final class GameWatcher {
             state.addOps(s.start, java.util.Collections.singletonList(
                     Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado")));
         }
-        // A otimização não ativa instrumentação global do SurfaceFlinger.
-        // Medição de quadros deve ser uma ação explícita de Diagnóstico, nunca automática.
-
     }
 
-    private void sample(long now) {
+    /** Mantém apenas o relógio da sessão; não coleta FPS, RAM ou linha do tempo. */
+    private void touchSession(long now) {
         Session s = session;
-        MonitorService.Reading r = MonitorService.read(context);
-        s.sample(now, r.freeMb, r.batteryC, r.thermal, r.headroom);
-        loaded = false;
-        if (plugged()) s.charging = true;
+        if (s == null) return;
+        s.lastSample = now;
         state.prefs.edit().putString("session_open", s.encode()).apply();
     }
 
@@ -347,15 +341,6 @@ final class GameWatcher {
         state.addSession(s);
         state.prefs.edit().remove("session_open").commit();
         AppState.WORKER.execute(() -> {
-            if (!loaded && ShizukuDevice.authorized()) {
-                try {
-                    Map<String, Float> sensors = new ShizukuDevice(context).thermals();
-                    if (sensors != null) s.addSensors(sensors);
-                    s.addAppProcesses(new ShizukuDevice(context).appProcesses());
-                } catch (Exception e) {
-                    state.history("leitura final indisponivel: " + e.getMessage());
-                }
-            }
             state.replaceSession(s);
 
             // A restauracao fica na mesma tarefa de encerramento: se o servico parar
