@@ -49,9 +49,9 @@ public class MonitorService extends Service {
                 Reading reading = read(MonitorService.this);
                 Session open = Session.decode(state.prefs.getString("session_open", ""));
                 String thermalFps = open != null ? state.prefs.getString("thermal_fps", "") : "";
-                String text = reading.summary() + " | " + (open != null
-                        ? "jogo: " + Games.label(MonitorService.this, open.game) : "aguardando jogo")
-                        + (thermalFps.matches("45|60") ? " | limite Game Mode NEON: " + thermalFps + " FPS" : "")
+                String text = "Motor de otimização ativo | " + (open != null
+                        ? "sessão: " + Games.label(MonitorService.this, open.game) : "aguardando jogo")
+                        + (thermalFps.matches("45|60") ? " | teto térmico gerenciado: " + thermalFps + " FPS" : "")
                         + (state.prefs.getBoolean("restore_waiting", false)
                         ? " | RESTAURAÇÃO PENDENTE: inicie o Shizuku"
                         : ShizukuDevice.connected() ? "" : " | Shizuku desconectado");
@@ -118,8 +118,8 @@ public class MonitorService extends Service {
         state = new AppState(this);
         try {
             getSystemService(NotificationManager.class).createNotificationChannel(
-                    new NotificationChannel(CHANNEL, "Monitor", NotificationManager.IMPORTANCE_LOW));
-            Notification first = notification(false, "Iniciando monitoramento");
+                    new NotificationChannel(CHANNEL, "NEON Otimizador", NotificationManager.IMPORTANCE_LOW));
+            Notification first = notification(false, "Iniciando motor de otimização");
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(1, first, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             } else {
@@ -144,7 +144,7 @@ public class MonitorService extends Service {
                 PendingIntent.FLAG_IMMUTABLE);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.ic_menu_info_details)
-                .setContentTitle(hot ? "Neon G34: aparelho quente" : "Neon G34 ativo")
+                .setContentTitle(hot ? "NEON X: proteção térmica ativa" : "NEON X: otimizador ativo")
                 .setContentText(text)
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(open)
