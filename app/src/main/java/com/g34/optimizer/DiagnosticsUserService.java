@@ -45,6 +45,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         if (c.length == 6 && c[0].equals("cmd") && c[1].equals("game") && c[2].equals("set")
                 && c[3].equals("--fps") && c[4].matches("45|60") && Rules.validPackage(c[5])) return true;
         if (c.length == 2 && c[0].equals("dumpsys") && c[1].equals("thermalservice")) return true;
+        if (c.length == 2 && c[0].equals("cat") && c[1].equals("/proc/pressure/memory")) return true;
         if (c.length == 4 && c[0].equals("settings") && c[1].equals("get")
                 && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate")) return true;
         if (c.length == 5 && c[0].equals("settings") && c[1].equals("put")
