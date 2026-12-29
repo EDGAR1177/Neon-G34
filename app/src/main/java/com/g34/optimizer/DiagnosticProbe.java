@@ -158,7 +158,8 @@ final class DiagnosticProbe {
                 confirmed++;
                 if (!row.layer.equals("ThermalGuard") && !row.layer.equals("MemoryCheck")
                         && !row.layer.equals("Power HAL") && !row.layer.equals("SessionShield")
-                        && !row.layer.startsWith("Compatibilidade") && !row.layer.equals("AppOps do jogo")) {
+                        && !row.layer.startsWith("Compatibilidade") && !row.layer.equals("AppOps do jogo")
+                        && !row.layer.equals("Cloud Network/VPN")) {
                     effectiveInterventions++;
                 }
             } else if ("JA_ESTAVA".equals(row.status)) already++;
