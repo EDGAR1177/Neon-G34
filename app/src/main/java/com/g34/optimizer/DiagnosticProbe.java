@@ -9,8 +9,8 @@ import java.util.List;
 final class DiagnosticProbe {
     static final class Row {
         final String layer, command, exitCode, before, after, status;
-        Row(String layer, String command, String exitCode, String before, String after, String status) {
-            this.layer=layer; this.command=command; this.exitCode=exitCode;
+        Row(String layer, String command, int exitCode, String before, String after, String status) {
+            this.layer=layer; this.command=command; this.exitCode=String.valueOf(exitCode);
             this.before=before; this.after=after; this.status=status;
         }
         @Override public String toString() {
@@ -31,45 +31,77 @@ final class DiagnosticProbe {
     List<Row> run(String game) throws Exception {
         List<Row> rows = new ArrayList<>();
         Engine engine = new Engine(new ShizukuDevice(context), state);
-        for (Engine.Entry entry : engine.active()) {
-            String command = commandFor(entry);
-            if (command.isEmpty()) continue;
-            String[] args = command.split(" ");
-            CommandResult result = runner.execute(args);
-            String after = result.stdout.trim();
-            String status = !result.succeeded() ? "FALHOU"
-                    : after.equals(entry.applied) || after.contains(entry.applied) ? "CONFIRMADO" : "FALHOU";
-            rows.add(new Row(entry.type, command, String.valueOf(result.exitCode),
-                    entry.original, after, status));
-        }
+        for (Engine.Entry entry : engine.active()) rows.add(probeEntry(entry));
 
         if (game != null && Rules.validPackage(game)) {
-            String appops = "cmd appops get " + game + " RUN_ANY_IN_BACKGROUND";
             CommandResult op = runner.execute("cmd","appops","get",game,"RUN_ANY_IN_BACKGROUND");
-            rows.add(new Row("AppOps do jogo", appops, String.valueOf(op.exitCode), "leitura", op.stdout.trim(),
-                    !op.succeeded() ? "FALHOU" : "CONFIRMADO"));
+            String value = Rules.parseBackground(op.stdout);
+            rows.add(new Row("AppOps do jogo", "cmd appops get " + game + " RUN_ANY_IN_BACKGROUND",
+                    op.exitCode, "leitura", value == null ? op.detail() : value,
+                    !op.succeeded() ? "FALHOU" : value == null ? "NAO_SUPORTADO" : "CONFIRMADO"));
 
-            String modesCommand = "cmd game list-modes " + game;
             CommandResult modes = runner.execute("cmd","game","list-modes",game);
             CommandResult configs = runner.execute("cmd","game","list-configs",game);
             String reason = Rules.gameModeSkipReason(configs.stdout);
-            String modeStatus = !modes.succeeded() || !configs.succeeded() ? "FALHOU"
+            String stateNow = Rules.gameModeState(modes.stdout, configs.stdout);
+            String status = !modes.succeeded() || !configs.succeeded() ? "FALHOU"
                     : reason != null ? "NAO_SUPORTADO" : "CONFIRMADO";
-            rows.add(new Row("Game Mode", modesCommand + " + list-configs", String.valueOf(
-                    modes.succeeded() && configs.succeeded() ? 0 : modes.exitCode != 0 ? modes.exitCode : configs.exitCode),
-                    "sem alteração", modes.stdout.trim() + " / " + configs.stdout.trim(), modeStatus));
+            int exit = !modes.succeeded() ? modes.exitCode : configs.exitCode;
+            rows.add(new Row("Compatibilidade Game Mode", "cmd game list-modes/list-configs " + game,
+                    exit, "sem alteração", reason == null ? stateNow : reason, status));
         }
 
         CommandResult thermal = runner.execute("dumpsys","thermalservice");
         ThermalGuard.Reading reading = ThermalGuard.parse(thermal.stdout);
-        rows.add(new Row("ThermalGuard", "dumpsys thermalservice", String.valueOf(thermal.exitCode),
-                "status/battery/skin", "status=" + reading.status + ", battery=" + reading.batteryC
+        rows.add(new Row("ThermalGuard", "dumpsys thermalservice", thermal.exitCode,
+                "leitura", "status=" + reading.status + ", battery=" + reading.batteryC
                 + ", skin=" + reading.skinC, thermal.succeeded() ? "CONFIRMADO" : "FALHOU"));
 
         CommandResult memory = MemoryCheck.read(runner);
-        rows.add(new Row("MemoryCheck", "cat /proc/pressure/memory", String.valueOf(memory.exitCode),
-                "leitura pontual", memory.stdout.trim(), memory.succeeded() ? "CONFIRMADO" : "NAO_SUPORTADO"));
+        rows.add(new Row("MemoryCheck", "cat /proc/pressure/memory", memory.exitCode,
+                "leitura pontual", memory.stdout.trim(),
+                memory.succeeded() ? "CONFIRMADO" : "NAO_SUPORTADO"));
         return rows;
+    }
+
+    private Row probeEntry(Engine.Entry entry) throws Exception {
+        CommandResult result;
+        String command;
+        String after;
+        if (Engine.BACKGROUND.equals(entry.type)) {
+            command = "cmd appops get " + entry.pkg + " RUN_ANY_IN_BACKGROUND";
+            result = runner.execute("cmd","appops","get",entry.pkg,"RUN_ANY_IN_BACKGROUND");
+            after = Rules.parseBackground(result.stdout);
+        } else if (Engine.RUN_IN_BACKGROUND.equals(entry.type)) {
+            command = "cmd appops get " + entry.pkg + " RUN_IN_BACKGROUND";
+            result = runner.execute("cmd","appops","get",entry.pkg,"RUN_IN_BACKGROUND");
+            after = Rules.parseOp(result.stdout, "RUN_IN_BACKGROUND");
+        } else if (Engine.GAME_MODE.equals(entry.type)) {
+            command = "cmd game list-modes/list-configs " + entry.pkg;
+            CommandResult modes = runner.execute("cmd","game","list-modes",entry.pkg);
+            CommandResult configs = runner.execute("cmd","game","list-configs",entry.pkg);
+            result = new CommandResult(!modes.succeeded() ? modes.exitCode : configs.exitCode,
+                    modes.stdout + "\n" + configs.stdout, modes.stderr + "\n" + configs.stderr);
+            after = Rules.gameModeState(modes.stdout, configs.stdout);
+        } else if (Engine.DISPLAY_REFRESH.equals(entry.type)) {
+            command = "settings get system peak_refresh_rate + min_refresh_rate";
+            CommandResult peak = runner.execute("settings","get","system","peak_refresh_rate");
+            CommandResult min = runner.execute("settings","get","system","min_refresh_rate");
+            result = new CommandResult(!peak.succeeded() ? peak.exitCode : min.exitCode,
+                    peak.stdout.trim() + "|" + min.stdout.trim(), peak.stderr + min.stderr);
+            after = result.stdout.trim().replace("null", "unset");
+        } else if (Engine.DND.equals(entry.type)) {
+            command = "settings get global zen_mode";
+            result = runner.execute("settings","get","global","zen_mode");
+            after = result.stdout.trim();
+        } else {
+            return new Row(entry.type, "não há verificador", 126, entry.original, "não verificado", "NAO_SUPORTADO");
+        }
+        String status = !result.succeeded() ? "FALHOU"
+                : after == null ? "NAO_SUPORTADO"
+                : after.equals(entry.applied) ? "CONFIRMADO" : "FALHOU";
+        return new Row(entry.type + " " + entry.pkg, command, result.exitCode, entry.original,
+                after == null ? result.detail() : after, status);
     }
 
     String export(String game) throws Exception {
@@ -89,19 +121,5 @@ final class DiagnosticProbe {
         out.append("\nVEREDITO: ").append(verdict).append("\nConfirmados: ").append(confirmed)
                 .append("\nNão suportados: ").append(unsupported).append("\nFalhas: ").append(failed).append('\n');
         return out.toString();
-    }
-
-    private static String commandFor(Engine.Entry entry) {
-        if (Engine.BACKGROUND.equals(entry.type))
-            return "cmd appops get " + entry.pkg + " RUN_ANY_IN_BACKGROUND";
-        if (Engine.RUN_IN_BACKGROUND.equals(entry.type))
-            return "cmd appops get " + entry.pkg + " RUN_IN_BACKGROUND";
-        if (Engine.GAME_MODE.equals(entry.type))
-            return "cmd game list-modes " + entry.pkg;
-        if (Engine.DISPLAY_REFRESH.equals(entry.type))
-            return "settings get system peak_refresh_rate";
-        if (Engine.DND.equals(entry.type))
-            return "settings get global zen_mode";
-        return "";
     }
 }
