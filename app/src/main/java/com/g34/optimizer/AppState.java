@@ -108,6 +108,10 @@ public class AppState implements Engine.Store {
 
     @Override
     public boolean save(List<String> entries) {
+        if (snapshotStore.file().exists() && !snapshotStore.lastError().isEmpty()) {
+            prefs.edit().putString("snapshot_error", snapshotStore.lastError()).commit();
+            return false;
+        }
         boolean saved = snapshotStore.writeLines(entries);
         prefs.edit().putString("snapshot_error", saved ? "" : snapshotStore.lastError()).commit();
         return saved;
