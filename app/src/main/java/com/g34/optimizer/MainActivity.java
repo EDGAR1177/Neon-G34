@@ -102,16 +102,30 @@ public class MainActivity extends Activity {
         mainButton = button(root, "", this::toggleOptimization);
         mainButton.setTextSize(16);
         statusState = text(root, "");
-        shizukuState = text(root, "");
-        button(root, "Autorizar Shizuku", this::askPermission);
-        readingState = text(root, "");
-        appsButton = button(root, "", () -> pickApps(null));
-        button(root, "Adicionar jogo não reconhecido", this::addGame);
-        dndButton = button(root, "", this::toggleDnd);
-        button(root, "Restaurar modificações", this::restoreMenu);
-        button(root, "Otimização nativa do jogo", this::storageMaintenance);
-        button(root, "Diagnóstico rápido", this::diagnose);
-        button(root, "Gerar diagnóstico", this::report);
+        LinearLayout more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
+        Button toggle = button(root, "", () -> { });
+        Runnable showMore = () -> {
+            boolean open = state.prefs.getBoolean("show_more", false);
+            more.setVisibility(open ? android.view.View.VISIBLE : android.view.View.GONE);
+            toggle.setText(open ? "Menos opções" : "Mais opções");
+        };
+        toggle.setOnClickListener(v -> {
+            state.prefs.edit().putBoolean("show_more", !state.prefs.getBoolean("show_more", false)).apply();
+            showMore.run();
+        });
+        showMore.run();
+        root.addView(more);
+        shizukuState = text(more, "");
+        button(more, "Autorizar Shizuku", this::askPermission);
+        readingState = text(more, "");
+        appsButton = button(more, "", () -> pickApps(null));
+        button(more, "Adicionar jogo não reconhecido", this::addGame);
+        dndButton = button(more, "", this::toggleDnd);
+        button(more, "Restaurar modificações", this::restoreMenu);
+        button(more, "Otimização nativa do jogo", this::storageMaintenance);
+        button(more, "Diagnóstico rápido", this::diagnose);
+        button(more, "Gerar diagnóstico", this::report);
         message = text(root, "");
         message.setTextIsSelectable(true);
 
@@ -189,7 +203,11 @@ public class MainActivity extends Activity {
         appsButton.setText("Escolher apps que nunca são limitados");
         dndButton.setText("Não perturbe nos jogos: "
                 + (state.prefs.getBoolean("use_dnd", false) ? "ligado" : "desligado"));
-        readingState.setText(MonitorService.read(this).summary());
+        MonitorService.Reading reading = MonitorService.read(this);
+        readingState.setText(reading.summary());
+        if (reading.hot()) {
+            statusState.append("\n\nCELULAR QUENTE: tire a capa, não jogue carregando e deixe esfriar.");
+        }
     }
 
     private void shizukuReady() {
@@ -236,7 +254,7 @@ public class MainActivity extends Activity {
         startService();
         bolt.setActive(true);
         bolt.countdown();
-        message.setText("Habilitado. Durante jogos reconhecidos, o NEON tentará limitar a tela a 60 Hz e, quando o Android oferecer suporte seguro, o jogo a 60 FPS. Se houver aquecimento elevado e o limite de FPS estiver sob controle do NEON, ele poderá reduzir temporariamente para 45 FPS. A resolução e a qualidade gráfica não são reduzidas.");
+        message.setText("Habilitado. Durante jogos reconhecidos, o NEON tentará limitar a tela a 60 Hz e, quando o Android oferecer suporte seguro, o jogo a 60 FPS. Se houver aquecimento elevado e o limite de FPS estiver sob controle do NEON, ele poderá reduzir temporariamente para 45 FPS. A resolução e a qualidade gráfica não são reduzidas. Para menos travamentos, abaixe também o nível de gráficos dentro do Roblox.");
         refresh();
     }
 

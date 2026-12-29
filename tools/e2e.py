@@ -71,6 +71,17 @@ def open_app():
     sh(f"am start -n {APP}/.MainActivity")
     time.sleep(4)
     top()
+    if "Mais opções" in screen():
+        tap("Mais opções", scroll=False)
+
+
+def game_mode():
+    return sh(f"cmd game list-modes {GAME}")
+
+
+def scaled():
+    """Linha do Android sobre reducao de resolucao para o jogo."""
+    return sh("dumpsys platform_compat | grep 'name=DOWNSCALED;'")
 
 
 def home(seconds=2):
@@ -225,7 +236,8 @@ time.sleep(100)
 # 10. Sair restaura
 home()
 check("10 sair do jogo restaura o segundo plano", wait_for(lambda: not restricted(), 60), background_op())
-check("10 limite de FPS removido", wait_for(lambda: "No intervention found" in game_config(), 30), game_config())
+check("10 limite de FPS removido", wait_for(lambda: "current mode: standard" in game_mode(), 30), game_mode())
+check("10 ajuste proprio apagado", "No intervention found" in game_config(), game_config())
 check("10 tela restaurada", wait_for(lambda: refresh_rate() == "null|null", 30), refresh_rate())
 check("10 faixa restaurada", wait_for(lambda: bucket() == original_bucket, 30), bucket())
 check("10 Nao perturbe restaurado", wait_for(lambda: zen() == original_zen, 30), zen())
@@ -280,6 +292,40 @@ sh(f"am start -n {GAME}/com.neonx.test.Main")
 time.sleep(25)
 check("2 desativado nao mexe em nada", not restricted() and zen() == original_zen, background_op())
 
+# Jogo que ja vem com reducao de resolucao configurada (caso do Roblox no G34)
+sh(f"device_config put game_overlay {GAME} mode=2,downscaleFactor=0.8,fps=90:mode=3,downscaleFactor=0.7")
+time.sleep(5)
+home()
+sh(f"am force-stop {GAME}")
+open_app()
+if "DESATIVAR ESTABILIDADE" not in screen():
+    tap("ATIVAR ESTABILIDADE")
+    time.sleep(5)
+home()
+sh(f"am start -n {GAME}/com.neonx.test.Main")
+check("15 aplica 60 FPS em jogo com ajuste de fabrica",
+      wait_for(lambda: "current mode: custom" in game_mode() and "Fps:60" in game_config(), 60),
+      game_mode() + " | " + game_config())
+check("15 ajuste de fabrica continua guardado", "Scaling:0.8" in game_config(), game_config())
+print("COMPAT:", scaled())
+check("15 sem reducao de resolucao no modo do NEON", f"{GAME}=true" not in scaled(), scaled())
+home()
+check("15 volta ao modo anterior ao sair",
+      wait_for(lambda: "current mode: standard" in game_mode(), 60), game_mode())
+check("15 ajuste de fabrica intacto depois", "Scaling:0.8" in game_config() and "Scaling:0.7" in game_config(),
+      game_config())
+sh(f"am start -n {GAME}/com.neonx.test.Main")
+check("15 aplica de novo na segunda partida",
+      wait_for(lambda: "current mode: custom" in game_mode(), 60), game_mode())
+home()
+wait_for(lambda: "current mode: standard" in game_mode(), 60)
+sh(f"am force-stop {GAME}")
+sh(f"device_config delete game_overlay {GAME}")
+sh(f"cmd game reset {GAME}")
+open_app()
+if "DESATIVAR ESTABILIDADE" in screen():
+    tap("DESATIVAR ESTABILIDADE")
+
 # Manutencao nativa (botao), com o monitoramento desligado e sem jogo aberto
 home()
 sh(f"am force-stop {GAME}")
@@ -321,7 +367,7 @@ time.sleep(25)
 start_shizuku()
 open_app()
 check("14 restaura segundo plano apos reinicio", wait_for(lambda: not restricted(), 120), background_op())
-check("14 restaura FPS apos reinicio", wait_for(lambda: "No intervention found" in game_config(), 60), game_config())
+check("14 restaura FPS apos reinicio", wait_for(lambda: "current mode: standard" in game_mode(), 60), game_mode())
 check("14 restaura tela apos reinicio", wait_for(lambda: refresh_rate() == "null|null", 60), refresh_rate())
 open_app()
 if "DESATIVAR ESTABILIDADE" in screen():

@@ -44,10 +44,12 @@ final class Report {
         line(s, "Data", AppState.time(System.currentTimeMillis()));
 
         List<Session> sessions = state.sessions();
-        Session latest = sessions.isEmpty() ? null : sessions.get(sessions.size() - 1);
+        Session open = Session.decode(state.prefs.getString("session_open", ""));
+        if (open != null) open.end = open.lastSample;
+        Session latest = open != null ? open : sessions.isEmpty() ? null : sessions.get(sessions.size() - 1);
         section(s, "ÚLTIMA SESSÃO DE JOGO");
-        if (state.prefs.contains("session_open")) {
-            s.append("Há um jogo ainda aberto: espere 30 s fora dele e gere de novo.\n");
+        if (open != null) {
+            s.append("Sessão ainda aberta (parcial): para o resultado final, fique 30 s fora do jogo e gere de novo.\n");
         }
         s.append(latest == null ? "CONCLUSÃO: DADOS INSUFICIENTES\nNenhuma sessão registrada (ative a "
                 + "Estabilidade Gamer e abra um jogo).\n" : latest.report(state.ops(latest.start)));

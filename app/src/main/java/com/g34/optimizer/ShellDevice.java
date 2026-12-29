@@ -6,6 +6,14 @@ import java.util.Map;
 abstract class ShellDevice implements Engine.Device {
     abstract IDiagnostics service() throws Exception;
 
+    /** O limite personalizado deste jogo foi criado por este app? */
+    boolean ownsCustom(String pkg) {
+        return false;
+    }
+
+    void markCustom(String pkg) {
+    }
+
     Exception fail(String message) {
         return new Exception(message);
     }
@@ -76,11 +84,14 @@ abstract class ShellDevice implements Engine.Device {
                     || !state[1].matches("0|45|60")) throw fail("estado de Game Mode invalido");
             if (state[0].equals("custom") && state[1].matches("45|60")) {
                 // Android aplica o modo custom ao executar "cmd game set".
+                markCustom(pkg);
                 text(service().setGameModeFps(pkg, state[1]));
             } else {
-                // O reset sem --mode remove somente overrides do usuario; a preflight exige
-                // que nao existam overrides anteriores, preservando as configuracoes OEM.
-                text(service().resetGameModeConfig(pkg));
+                // "reset" apaga todos os ajustes do usuario: so quando existe apenas o nosso.
+                // Com ajustes em outros modos, basta voltar ao modo anterior.
+                if (!Rules.hasOtherModes(text(service().listConfigs(pkg)))) {
+                    text(service().resetGameModeConfig(pkg));
+                }
                 text(service().setGameMode(pkg, state[0]));
             }
         } else throw fail("tipo de ajuste desconhecido");
@@ -141,18 +152,9 @@ abstract class ShellDevice implements Engine.Device {
             return now.matches("10|20|30|40") ? null : "faixa " + now + " mantida (isenta ou mais restrita)";
         }
         if (!type.equals(Engine.GAME_MODE)) return null;
-        // Protecao da tela: nao trocar o modo se houver reducao de resolucao configurada.
-        String overlay = text(service().getOverlay(pkg));
-        if (overlay.contains("downscaleFactor")) {
-            return "o sistema tem reducao de resolucao configurada para este jogo";
-        }
+        // O modo personalizado nao tem reducao de resolucao e nao apaga os outros modos:
+        // ao sair do jogo, o modo anterior volta com tudo o que ele tinha.
         String configs = text(service().listConfigs(pkg));
-        if (configs.matches("(?is).*(downscal|scaling)\\w*\\s*[:=]\\s*0?\\.\\d.*")) {
-            return "o jogo tem uma configuracao de resolucao reduzida";
-        }
-        if (!Rules.noInterventions(configs)) {
-            return "o Android ja possui intervencoes configuradas para o jogo; mantidas";
-        }
         String modes = text(service().listModes(pkg));
         if (!Rules.modeAvailable(modes, "custom")) {
             return "o Android nao oferece modo personalizado para este jogo; mantido";
@@ -160,7 +162,7 @@ abstract class ShellDevice implements Engine.Device {
         if ("custom".equals(Rules.parseCurrentMode(modes))) {
             return "o jogo ja usa um modo personalizado; mantido";
         }
-        if (Rules.hasCustomConfig(configs)) {
+        if (Rules.hasCustomConfig(configs) && !ownsCustom(pkg)) {
             return "ja existe uma configuracao personalizada do jogo; mantida";
         }
         return value.matches("custom\\|(45|60)") ? null : "modo personalizado solicitado invalido";

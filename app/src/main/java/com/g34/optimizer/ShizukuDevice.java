@@ -62,6 +62,16 @@ public class ShizukuDevice extends ShellDevice {
     }
 
     @Override
+    boolean ownsCustom(String pkg) {
+        return context.getSharedPreferences("own_custom", Context.MODE_PRIVATE).getBoolean(pkg, false);
+    }
+
+    @Override
+    void markCustom(String pkg) {
+        context.getSharedPreferences("own_custom", Context.MODE_PRIVATE).edit().putBoolean(pkg, true).apply();
+    }
+
+    @Override
     IDiagnostics service() throws Exception {
         synchronized (ShizukuDevice.class) {
             return bind();

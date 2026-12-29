@@ -79,3 +79,13 @@ Versão anterior para recuperação: branch `estavel-2.0`.
 - A redução para 45 FPS no aquecimento é testada no emulador com o estado térmico simulado.
 - O modo de desempenho fixo fica "não suportado": o Android 15 emulado aceita o comando, mas não
   informa o estado, então o app não liga o que não consegue conferir.
+
+## Versão 3.4
+
+- Um botão principal; as demais funções ficam em "Mais opções".
+- Jogos que já têm ajuste de fábrica (ex.: resolução reduzida) passam a usar o modo personalizado com
+  60/45 FPS e resolução cheia durante o jogo. Ao sair, o modo anterior volta. Nada é apagado.
+- Bancos, pagamentos, autenticadores e VPN nunca são limitados.
+- FPS real e travamentos voltam a ser medidos e aparecem no relatório.
+- O relatório mostra a sessão aberta, e não a anterior.
+- Aviso de celular quente.

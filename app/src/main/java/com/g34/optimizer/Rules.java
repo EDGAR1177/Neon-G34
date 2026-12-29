@@ -18,6 +18,7 @@ public final class Rules {
     // Formato real do "cmd game list-configs" no Android 15:
     // Modes: {4=[Game Mode:4,Scaling:-1.0,Use Angle:false,Fps:60,Loading Boost Duration:-1]}
     private static final Pattern CUSTOM_MODE = Pattern.compile("\\[Game Mode:4\\b([^\\]]*)\\]");
+    private static final Pattern OTHER_MODE = Pattern.compile("\\[Game Mode:[0-35-9]\\b");
     private static final Pattern FPS = Pattern.compile(",Fps:([0-9]+)\\b");
 
     private Rules() { }
@@ -29,9 +30,20 @@ public final class Rules {
                     "com.google.android.apps.youtube.music", "deezer.android.app",
                     "com.google.android.apps.messaging")));
 
+    /** Banco, pagamento, autenticador e VPN: avisos e conexao nao podem atrasar. */
+    static boolean sensitive(String pkg) {
+        String name = pkg.toLowerCase(java.util.Locale.ROOT);
+        for (String part : new String[]{"bank", "banco", "vpn", "authenticator", "br.gov.", "com.nu.production",
+                "intermedium", "com.itau", "bradesco", "santander", "br.com.bb.", "caixa", "mercadopago",
+                "picpay", "c6bank", "com.paypal", "wallet"}) {
+            if (name.contains(part)) return true;
+        }
+        return false;
+    }
+
     /** App do sistema so pode ser limitado se for um dos pesados conhecidos; protegido, nunca. */
     static boolean canLimit(String pkg, boolean systemApp, boolean knownHeavy, java.util.Set<String> protectedApps) {
-        return validPackage(pkg) && !protectedApps.contains(pkg) && (!systemApp || knownHeavy);
+        return validPackage(pkg) && !sensitive(pkg) && !protectedApps.contains(pkg) && (!systemApp || knownHeavy);
     }
 
     /**
@@ -127,13 +139,19 @@ public final class Rules {
         return configs.contains("No intervention found");
     }
 
+    /** Ha ajustes de outros modos (de fabrica ou de outra ferramenta) que nao podem ser apagados? */
+    public static boolean hasOtherModes(String configs) {
+        return OTHER_MODE.matcher(configs).find();
+    }
+
     public static boolean hasCustomConfig(String output) {
         return CUSTOM_MODE.matcher(output).find();
     }
 
     public static String gameModeState(String modes, String configs) {
         String mode = parseCurrentMode(modes);
-        String fps = parseCustomFps(configs);
+        // O limite personalizado so vale com o modo "custom" escolhido; fora dele fica guardado sem efeito.
+        String fps = "custom".equals(mode) ? parseCustomFps(configs) : "0";
         return mode == null ? null : mode + "|" + fps;
     }
 

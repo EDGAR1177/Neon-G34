@@ -294,7 +294,7 @@ final class GameWatcher {
         s.info.add("Serviço: ativo");
         s.info.add("Shizuku: " + (ShizukuDevice.authorized() ? "autorizado" : "indisponível ou sem autorização"));
         s.info.add("Limite de segundo plano: apps usados nos últimos 7 dias, fora os protegidos");
-        s.frameNote = "FPS nao medidos durante a otimizacao para evitar instrumentacao global";
+        s.frameNote = "o Android nao informou quadros deste jogo";
         session = s;
         loaded = false;
         applied = false;
@@ -310,9 +310,26 @@ final class GameWatcher {
             state.addOps(s.start, java.util.Collections.singletonList(
                     Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado")));
         }
-        // A otimização não ativa instrumentação global do SurfaceFlinger.
-        // Medição de quadros deve ser uma ação explícita de Diagnóstico, nunca automática.
+        // Contador de quadros do Android (em memoria), para mostrar o FPS real no relatorio.
+        if (ShizukuDevice.authorized()) {
+            AppState.WORKER.execute(() -> {
+                try {
+                    new ShizukuDevice(context).startFrames();
+                } catch (Exception e) {
+                    state.history("medicao de quadros nao iniciou: " + e.getMessage());
+                }
+            });
+        }
+    }
 
+    /** Chamar em AppState.WORKER. Os contadores sao acumulados desde o inicio da sessao. */
+    private long[] readFrames(String game) {
+        try {
+            return FrameStats.parse(new ShizukuDevice(context).frames(game));
+        } catch (Exception e) {
+            state.history("leitura de quadros falhou: " + e.getMessage());
+            return null;
+        }
     }
 
     private void sample(long now) {
@@ -322,6 +339,14 @@ final class GameWatcher {
         loaded = false;
         if (plugged()) s.charging = true;
         state.prefs.edit().putString("session_open", s.encode()).apply();
+        if (ShizukuDevice.authorized()) {
+            AppState.WORKER.execute(() -> {
+                long[] frames = readFrames(s.game);
+                handler.post(() -> {
+                    if (session == s) s.setFrames(frames);
+                });
+            });
+        }
     }
 
     /** stopping = o servico esta parando agora, entao os contadores ainda sao desta sessao. */
@@ -338,7 +363,9 @@ final class GameWatcher {
         state.prefs.edit().remove("session_open").commit();
         AppState.WORKER.execute(() -> {
             if (!loaded && ShizukuDevice.authorized()) {
+                s.setFrames(readFrames(s.game));
                 try {
+                    new ShizukuDevice(context).stopFrames();
                     Map<String, Float> sensors = new ShizukuDevice(context).thermals();
                     if (sensors != null) s.addSensors(sensors);
                     s.addAppProcesses(new ShizukuDevice(context).appProcesses());

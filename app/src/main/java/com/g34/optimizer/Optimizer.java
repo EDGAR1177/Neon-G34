@@ -145,6 +145,10 @@ final class Optimizer {
         ResolveInfo home = context.getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
         if (home != null && home.activityInfo.packageName.equals(pkg)) return true;
+        for (ResolveInfo vpn : context.getPackageManager().queryIntentServices(
+                new Intent("android.net.VpnService"), 0)) {
+            if (vpn.serviceInfo.packageName.equals(pkg)) return true;
+        }
         return pkg.contains("clock") || pkg.contains("alarm");
     }
 }

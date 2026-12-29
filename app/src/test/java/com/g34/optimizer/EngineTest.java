@@ -469,24 +469,21 @@ public class EngineTest {
     }
 
     @Test
-    public void leftoverFpsLimitIsRemovedAfterReboot() {
-        Engine engine = new Engine(device, store);
-        String key = Engine.GAME_MODE + GAME;
-        device.values.put(key, "standard|0");
-        engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
-        device.values.put(key, "standard|60");
-        assertEquals(Engine.Outcome.RESTORED, engine.restore(Engine.GAME_MODE + "|" + GAME, false).outcome);
-        assertEquals("standard|0", device.values.get(key));
+    public void savedCustomLimitHasNoEffectOutsideCustomMode() {
+        String factory = "com.x interventions: [Name:com.x Modes: {1=[Game Mode:1,Scaling:0.8,Use Angle:false,Fps:60],"
+                + " 4=[Game Mode:4,Scaling:-1.0,Use Angle:false,Fps:45]}]";
+        assertEquals("standard|0", Rules.gameModeState("com.x current mode: standard, available game modes: [standard,custom]", factory));
+        assertEquals("custom|45", Rules.gameModeState("com.x current mode: custom, available game modes: [standard,custom]", factory));
+        assertTrue(Rules.hasOtherModes(factory));
+        assertTrue(!Rules.hasOtherModes("{4=[Game Mode:4,Scaling:-1.0,Fps:60]}"));
     }
 
     @Test
-    public void otherGameModeChosenOutsideIsStillKept() {
-        Engine engine = new Engine(device, store);
-        String key = Engine.GAME_MODE + GAME;
-        device.values.put(key, "standard|0");
-        engine.add(new Engine.Change(Engine.GAME_MODE, GAME, "custom|60"));
-        device.values.put(key, "performance|60");
-        assertEquals(Engine.Outcome.CONFLICT, engine.restore(Engine.GAME_MODE + "|" + GAME, false).outcome);
-        assertEquals("performance|60", device.values.get(key));
+    public void banksAndVpnAreNeverLimited() {
+        java.util.Set<String> none = java.util.Collections.emptySet();
+        for (String app : new String[]{"br.com.intermedium", "com.vpn.lat", "com.nu.production"}) {
+            assertTrue(app, !Rules.canLimit(app, false, false, none));
+        }
+        assertTrue(Rules.canLimit("com.zhiliaoapp.musically", false, false, none));
     }
 }
