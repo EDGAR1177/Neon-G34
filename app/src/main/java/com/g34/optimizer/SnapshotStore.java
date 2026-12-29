@@ -9,6 +9,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -69,8 +71,7 @@ final class SnapshotStore {
                 out.write(bytes);
                 out.getFD().sync();
             }
-            if (file.exists() && !file.delete()) throw new IllegalStateException("não foi possível substituir snapshot antigo");
-            if (!temp.renameTo(file)) throw new IllegalStateException("não foi possível finalizar snapshot JSON");
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             lastError = "";
             return true;
         } catch (Exception e) {
