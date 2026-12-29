@@ -65,6 +65,13 @@ final class DiagnosticProbe {
                     exit, "sem alteração", reason == null ? stateNow : reason, status));
         }
 
+        if (ProfileRouter.isCloud(game)) {
+            CommandResult network = NetworkCheck.read(runner);
+            rows.add(new Row("Cloud Network/VPN", "dumpsys connectivity", network.exitCode,
+                    "somente leitura", NetworkCheck.summarize(network),
+                    network.succeeded() ? "CONFIRMADO" : "NAO_SUPORTADO"));
+        }
+
         CommandResult thermal = runner.execute("dumpsys","thermalservice");
         ThermalGuard.Reading reading = ThermalGuard.parse(thermal.stdout);
         rows.add(new Row("ThermalGuard", "dumpsys thermalservice", thermal.exitCode,
