@@ -31,7 +31,21 @@ final class DiagnosticProbe {
     List<Row> run(String game) throws Exception {
         List<Row> rows = new ArrayList<>();
         Engine engine = new Engine(new ShizukuDevice(context), state);
-        for (Engine.Entry entry : engine.active()) rows.add(probeEntry(entry));
+        java.util.Set<String> activeKeys = new java.util.HashSet<>();
+        for (Engine.Entry entry : engine.active()) {
+            activeKeys.add(entry.type + "|" + entry.pkg);
+            rows.add(probeEntry(entry));
+        }
+        for (String pkg : AppOpsOptimizer.diagnosticTargets(game)) {
+            if (activeKeys.contains(Engine.BACKGROUND + "|" + pkg)) continue;
+            CommandResult op = runner.execute("cmd","appops","get",pkg,"RUN_ANY_IN_BACKGROUND");
+            String value = Rules.parseBackground(op.stdout);
+            String status = !op.succeeded() ? "FALHOU"
+                    : value == null ? "NAO_SUPORTADO"
+                    : "ignore".equals(value) ? "JA_ESTAVA" : "FALHOU";
+            rows.add(new Row("AppOps " + pkg, "cmd appops get " + pkg + " RUN_ANY_IN_BACKGROUND",
+                    op.exitCode, "sem snapshot", value == null ? op.detail() : value, status));
+        }
 
         if (game != null && Rules.validPackage(game)) {
             CommandResult op = runner.execute("cmd","appops","get",game,"RUN_ANY_IN_BACKGROUND");
@@ -125,20 +139,32 @@ final class DiagnosticProbe {
 
     String export(String game) throws Exception {
         List<Row> rows = run(game);
-        int confirmed=0, failed=0, unsupported=0;
+        int confirmed=0, failed=0, unsupported=0, already=0;
+        int effectiveInterventions=0;
         StringBuilder out = new StringBuilder("NEON G34 — AUDITORIA DE OTIMIZAÇÃO\n");
         out.append("Modelo: ").append(android.os.Build.MODEL).append("\nAndroid: ")
                 .append(android.os.Build.VERSION.RELEASE).append("\nJogo: ").append(game).append("\n\n");
         out.append("CAMADA | COMANDO | EXIT CODE | ANTES | DEPOIS | STATUS\n");
         for (Row row : rows) {
             out.append(row).append('\n');
-            if ("CONFIRMADO".equals(row.status)) confirmed++;
+            if ("CONFIRMADO".equals(row.status)) {
+                confirmed++;
+                if (!row.layer.equals("ThermalGuard") && !row.layer.equals("MemoryCheck")
+                        && !row.layer.equals("Power HAL") && !row.layer.equals("SessionShield")
+                        && !row.layer.startsWith("Compatibilidade") && !row.layer.equals("AppOps do jogo")) {
+                    effectiveInterventions++;
+                }
+            } else if ("JA_ESTAVA".equals(row.status)) already++;
             else if ("NAO_SUPORTADO".equals(row.status)) unsupported++;
             else failed++;
         }
-        String verdict = confirmed == 0 ? "SEM EFEITO" : failed == 0 && unsupported == 0 ? "EFETIVO" : "PARCIAL";
-        out.append("\nVEREDITO: ").append(verdict).append("\nConfirmados: ").append(confirmed)
+        String verdict = effectiveInterventions == 0 ? "SEM EFEITO"
+                : failed == 0 && unsupported == 0 ? "EFETIVO" : "PARCIAL";
+        out.append("\nVEREDITO: ").append(verdict).append("\nIntervenções confirmadas: ")
+                .append(effectiveInterventions).append("\nJá estavam aplicadas: ").append(already)
+                .append("\nLeituras confirmadas: ").append(confirmed)
                 .append("\nNão suportados: ").append(unsupported).append("\nFalhas: ").append(failed).append('\n');
         return out.toString();
     }
+
 }
