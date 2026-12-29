@@ -48,9 +48,7 @@ final class Optimizer {
 
         // AppOps é uma camada independente. Apps bancários e VPN ficam protegidos.
         changes.addAll(new AppOpsOptimizer(context, state).changes(game));
-        if (state.prefs.getBoolean("use_dnd", false)) {
-            changes.add(new Engine.Change(Engine.DND, "sistema", "1"));
-        }
+        changes.addAll(SessionShield.changes(state));
 
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
