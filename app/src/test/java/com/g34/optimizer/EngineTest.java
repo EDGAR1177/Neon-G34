@@ -263,11 +263,24 @@ public class EngineTest {
         optimize();
         int writes = device.writes;
         engine.discard(APP_KEY);
+        engine.discard(Engine.RUN_IN_BACKGROUND + "|" + APP);
+        engine.discard(Engine.FIXED_PERFORMANCE + "|sistema");
         engine.discard(Engine.BUCKET + "|" + APP);
         engine.discard(Engine.GAME_MODE + "|" + GAME);
         engine.discard(Engine.DISPLAY_REFRESH + "|sistema");
         assertEquals(writes, device.writes);
         assertTrue(engine.active().isEmpty());
+    }
+
+    @Test
+    public void protectedAndSystemAppsAreNeverLimited() {
+        java.util.Set<String> safe = Rules.PROTECTED_DEFAULT;
+        assertTrue(Rules.canLimit("com.exemplo.app", false, false, safe));
+        assertTrue(!Rules.canLimit("com.discord", false, false, safe));
+        assertTrue(!Rules.canLimit("com.whatsapp", false, true, safe));
+        assertTrue(!Rules.canLimit("com.google.android.gms", true, false, safe));
+        assertTrue(Rules.canLimit("com.fabrica.pesado", true, true, safe));
+        assertTrue(!Rules.canLimit("x; rm -rf", false, false, safe));
     }
 
     @Test
@@ -284,7 +297,7 @@ public class EngineTest {
     @Test
     public void singleModeOnlyTouchesValidAppsAndAllowedThings() {
         List<Engine.Change> normal = Rules.changes(GAME, Arrays.asList(APP, GAME, "x; rm -rf"), false);
-        assertEquals(3, normal.size());
+        assertEquals(5, normal.size());
         boolean hasBackground = false, hasDisplayLimit = false, hasGameLimit = false;
         for (Engine.Change change : normal) {
             if (change.type.equals(Engine.BACKGROUND) && change.pkg.equals(APP)) hasBackground = true;
@@ -295,7 +308,7 @@ public class EngineTest {
         assertTrue(hasBackground);
         assertTrue(hasDisplayLimit);
         assertTrue(hasGameLimit);
-        assertEquals(4, Rules.changes(GAME, Arrays.asList(APP), true).size());
+        assertEquals(6, Rules.changes(GAME, Arrays.asList(APP), true).size());
     }
 
 

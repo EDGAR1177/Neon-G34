@@ -62,3 +62,11 @@ O diagnóstico também lista os modos Game Mode disponibilizados para o jogo. O 
 Cada envio válido gera o artefato `NeonG34-apk` na aba Actions do GitHub. `app/debug.keystore` é uma chave de teste para uso pessoal, não uma chave de distribuição pública.
 
 Versão anterior para recuperação: branch `estavel-2.0`.
+
+## Versão 3.2
+
+- Segundo plano: apps de usuário usados nos últimos 7 dias. Apps do sistema ficam de fora, e
+  WhatsApp, Telegram, Discord, Spotify e outros de conversa e música começam protegidos
+  (botão "Escolher apps que nunca são limitados").
+- O modo de desempenho fixo sai quando o aparelho esquenta.
+- O teste no emulador só roda com `[e2e]` na mensagem do commit ou manualmente.

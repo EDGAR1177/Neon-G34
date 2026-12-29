@@ -7,8 +7,8 @@ android {
         applicationId 'com.g34.optimizer'
         minSdk 30
         targetSdk 35
-        versionCode 14
-        versionName '3.1-fase1'
+        versionCode 15
+        versionName '3.2-fase1'
         buildConfigField 'boolean', 'ANY_DEVICE', project.hasProperty('probe') ? 'true' : 'false'
     }
     // Chave de teste fixa: permite atualizar sem desinstalar e perder o registro de restauracao.

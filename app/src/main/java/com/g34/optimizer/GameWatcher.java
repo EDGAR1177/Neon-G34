@@ -189,6 +189,9 @@ final class GameWatcher {
         Session s = session;
         if (s == null || !applied || busy
                 || !ShizukuDevice.authorized()) return;
+        // O modo fixo sai assim que o aparelho esquenta, mesmo em jogo sem Game Mode gerenciado.
+        if (MonitorService.read(context).hot()) releaseFixedPerformance(s);
+        if (busy) return;
         // So adapta se o proprio NEON ainda possui um registro aplicado e sem conflito.
         // Se o usuario ou outro app mudou o Game Mode, a protecao nao disputa o ajuste.
         boolean managed = false;
@@ -265,6 +268,19 @@ final class GameWatcher {
         });
     }
 
+    private void releaseFixedPerformance(Session s) {
+        String key = Engine.FIXED_PERFORMANCE + "|sistema";
+        boolean active = false;
+        for (Engine.Entry e : new Engine(new ShizukuDevice(context), state).active()) {
+            if (e.key().equals(key) && "APLICADO".equals(e.state)) active = true;
+        }
+        if (!active) return;
+        submit(() -> {
+            Engine.Result result = new Engine(new ShizukuDevice(context), state).restore(key, false);
+            state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
+        });
+    }
+
     private void restoreOutsideGame() {
         long now = System.currentTimeMillis();
         boolean waiting = Optimizer.pendingRestore(context) && !ShizukuDevice.authorized();
@@ -301,7 +317,7 @@ final class GameWatcher {
         s.info.add("Modo: " + Rules.MODE);
         s.info.add("Serviço: ativo");
         s.info.add("Shizuku: " + (ShizukuDevice.authorized() ? "autorizado" : "indisponível ou sem autorização"));
-        s.info.add("Apps escolhidos para limitar: " + state.backgroundApps().size());
+        s.info.add("Limite de segundo plano: apps usados nos últimos 7 dias, fora os protegidos");
         s.frameNote = "FPS nao medidos durante a otimizacao para evitar instrumentacao global";
         session = s;
         loaded = false;

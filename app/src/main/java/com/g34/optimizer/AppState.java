@@ -81,9 +81,11 @@ public class AppState implements Engine.Store {
         return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
-    Set<String> backgroundApps() {
-        return new HashSet<>(prefs.getStringSet("apps", new HashSet<>()));
+    /** Apps que o usuario mandou nunca limitar. */
+    Set<String> protectedApps() {
+        return new java.util.HashSet<>(prefs.getStringSet("protected_apps", Rules.PROTECTED_DEFAULT));
     }
+
 
     @Override
     public List<String> entries() {

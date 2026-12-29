@@ -20,6 +20,18 @@ public final class Rules {
 
     private Rules() { }
 
+    /** Conversa, voz e musica: protegidos ate o usuario desmarcar. */
+    static final java.util.Set<String> PROTECTED_DEFAULT = java.util.Collections.unmodifiableSet(
+            new java.util.HashSet<>(java.util.Arrays.asList("com.whatsapp", "com.whatsapp.w4b",
+                    "org.telegram.messenger", "com.discord", "com.facebook.orca", "com.spotify.music",
+                    "com.google.android.apps.youtube.music", "deezer.android.app",
+                    "com.google.android.apps.messaging")));
+
+    /** App do sistema so pode ser limitado se for um dos pesados conhecidos; protegido, nunca. */
+    static boolean canLimit(String pkg, boolean systemApp, boolean knownHeavy, java.util.Set<String> protectedApps) {
+        return validPackage(pkg) && !protectedApps.contains(pkg) && (!systemApp || knownHeavy);
+    }
+
     /**
      * Limita somente execucao em segundo plano nos apps escolhidos.
      * Nao altera standby bucket: ele controla principalmente jobs/alarmes e o Android o reclassifica sozinho.
