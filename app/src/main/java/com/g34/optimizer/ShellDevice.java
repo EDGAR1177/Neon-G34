@@ -1,6 +1,5 @@
 package com.g34.optimizer;
 
-import java.util.Map;
 
 /** Leitura e escrita dos ajustes pelo servico shell. Sem Shizuku aqui, para poder testar. */
 abstract class ShellDevice implements Engine.Device {
@@ -84,49 +83,6 @@ abstract class ShellDevice implements Engine.Device {
                 text(service().setGameMode(pkg, state[0]));
             }
         } else throw fail("tipo de ajuste desconhecido");
-    }
-
-    void killCached(String pkg) throws Exception {
-        text(service().killCached(pkg));
-    }
-
-    int processes(String pkg) throws Exception {
-        return Integer.parseInt(text(service().countProcesses(pkg)).trim());
-    }
-
-    /** {processos, KB antes, KB depois}. */
-    long[] compact(String pkg) throws Exception {
-        String[] p = text(service().compact(pkg)).trim().split(" ");
-        return new long[]{Long.parseLong(p[0]), Long.parseLong(p[1]), Long.parseLong(p[2])};
-    }
-
-    Map<String, Float> thermals() throws Exception {
-        return Thermals.parse(text(service().thermals()));
-    }
-
-    int appProcesses() throws Exception {
-        return Integer.parseInt(text(service().countAppProcesses()).trim());
-    }
-
-    /** PSI de memoria, ou NaN se o aparelho nao deixar ler. */
-    double memoryPressure() {
-        try {
-            return Rules.parsePressure(text(service().memoryPressure()));
-        } catch (Exception e) {
-            return Double.NaN;
-        }
-    }
-
-    void startFrames() throws Exception {
-        text(service().startFrames());
-    }
-
-    String frames(String pkg) throws Exception {
-        return text(service().readFrames(pkg));
-    }
-
-    void stopFrames() throws Exception {
-        text(service().stopFrames());
     }
 
     @Override
