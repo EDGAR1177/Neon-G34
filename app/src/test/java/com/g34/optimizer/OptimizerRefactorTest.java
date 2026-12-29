@@ -31,6 +31,20 @@ public class OptimizerRefactorTest {
         assertTrue(result.stderr.isEmpty());
     }
 
+    @Test public void thermalGuardRecognizesSevereSkinTemperature() {
+        String dump = "Thermal Status: 3\n"
+                + "Temperature{mValue=39.7, mType=2, mName=battery, mStatus=0}\n"
+                + "Temperature{mValue=43.776, mType=3, mName=skin, mStatus=3}";
+        ThermalGuard.Reading reading = ThermalGuard.parse(dump);
+        assertEquals(3, reading.status);
+        assertTrue(reading.severe());
+        assertEquals("45", reading.suggestedFps());
+    }
+
+    @Test public void negativeOneScalingIsNotMistakenForDownscale() {
+        assertNull(Rules.gameModeSkipReason("com.game interventions: [Scaling:-1.0,Fps:60]"));
+    }
+
     @Test public void cloudProfileDoesNotUseLocalGameMode() {
         assertTrue(ProfileRouter.isCloud("com.opencloudgaming.opennow"));
         assertFalse(ProfileRouter.isCloud("com.roblox.client"));
