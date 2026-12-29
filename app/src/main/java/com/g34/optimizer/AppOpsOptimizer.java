@@ -23,6 +23,7 @@ final class AppOpsOptimizer {
 
     static List<String> diagnosticTargets(String activeGame) {
         Set<String> targets = new LinkedHashSet<>(DEFAULT_TARGETS);
+        if (BuildConfig.ANY_DEVICE) targets.add("com.neonx.testbg");
         targets.remove(activeGame);
         if ("com.opencloudgaming.opennow".equals(activeGame)) targets.remove("com.opencloudgaming.opennow");
         else targets.add("com.opencloudgaming.opennow");
@@ -31,6 +32,7 @@ final class AppOpsOptimizer {
 
     List<Engine.Change> changes(String activeGame) {
         Set<String> targets = new LinkedHashSet<>(DEFAULT_TARGETS);
+        if (BuildConfig.ANY_DEVICE) targets.add("com.neonx.testbg");
         targets.remove(activeGame);
         targets.remove("br.com.intermedium");
         targets.remove("com.vpn.lat");
