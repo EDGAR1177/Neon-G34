@@ -232,11 +232,12 @@ final class GameWatcher {
         if (target == null || target.equals(thermalFps)
                 || !ThermalGovernor.mayChange(now, lastThermalAttempt, thermalModeChangedAt)) return;
         lastThermalAttempt = now;
+        final String targetFps = target;
         submit(() -> {
             state.prefs.edit().putBoolean("running_ops", true).apply();
             try {
                 Engine engine = new Engine(new ShizukuDevice(context), new AppState(context));
-                if (target.equals("45")) {
+                if (targetFps.equals("45")) {
                     // Ao entrar em protecao termica, desativa o modo fixo e restaura o estado anterior.
                     Engine.Result fixed = engine.restore(Engine.FIXED_PERFORMANCE + "|sistema", false);
                     if (fixed.outcome != Engine.Outcome.SKIPPED) {
@@ -244,14 +245,14 @@ final class GameWatcher {
                     }
                 }
                 Engine.Result result = engine.add(new Engine.Change(Engine.GAME_MODE, s.game,
-                        "custom|" + target));
+                        "custom|" + targetFps));
                 state.addOps(s.start, java.util.Collections.singletonList(Ops.from(result)));
                 if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
-                    thermalFps = target;
+                    thermalFps = targetFps;
                     thermalModeChangedAt = System.currentTimeMillis();
                     governor.reset();
-                    state.prefs.edit().putString("thermal_fps", target).apply();
-                    state.history("proteção térmica: limite de " + Games.label(context, s.game) + " ajustado para " + target + " FPS; resolução preservada");
+                    state.prefs.edit().putString("thermal_fps", targetFps).apply();
+                    state.history("proteção térmica: limite de " + Games.label(context, s.game) + " ajustado para " + targetFps + " FPS; resolução preservada");
                 }
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", "proteção térmica: " + e).apply();
