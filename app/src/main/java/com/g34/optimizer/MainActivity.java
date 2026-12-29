@@ -435,7 +435,11 @@ public class MainActivity extends Activity {
                         .setPositiveButton("Executar", (d, w) -> work("Executando manutenção do Android...", () -> {
                             if (state.enabled() || Session.decode(state.prefs.getString("session_open", "")) != null)
                                 return "Cancelado: uma sessão de jogo/monitoramento foi iniciada.";
-                            return new ShizukuDevice(this).service().runStorageMaintenance(games.get(which).pkg);
+                            try {
+                                return new ShizukuDevice(this).service().runStorageMaintenance(games.get(which).pkg);
+                            } catch (Exception e) {
+                                return "Falha na manutenção: " + e.getMessage();
+                            }
                         }))
                         .setNegativeButton("Cancelar", null).show())
                 .setNegativeButton("Cancelar", null).show();
