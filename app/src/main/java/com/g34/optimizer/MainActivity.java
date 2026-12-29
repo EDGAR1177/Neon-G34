@@ -3,6 +3,7 @@ package com.g34.optimizer;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.Color;
@@ -78,6 +79,9 @@ public class MainActivity extends Activity {
         shizukuState = text(root, "");
         shizukuState.setTextColor(LIGHT_BLUE);
         shizukuState.setOnClickListener(v -> askPermission());
+        TextView sessionSettings = text(root, "Configurações de sessão");
+        sessionSettings.setTextColor(0xFF8FADE0);
+        sessionSettings.setOnClickListener(v -> toggleDnd());
         diagnosticButton = button(root, "DIAGNÓSTICO", this::diagnose);
         message = text(root, "Ative o Shizuku e permita o Acesso de uso para detectar os jogos.");
         message.setTextIsSelectable(true);
@@ -213,6 +217,28 @@ public class MainActivity extends Activity {
             state.addOps(0, Optimizer.restore(this, false));
             runOnUiThread(this::refresh);
         });
+    }
+
+    private void toggleDnd() {
+        boolean enabled = state.prefs.getBoolean("use_dnd", false);
+        if (enabled) {
+            state.prefs.edit().putBoolean("use_dnd", false).apply();
+            message.setText("Não Perturbe desativado para as próximas sessões.");
+            refresh();
+            return;
+        }
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null && !manager.isNotificationPolicyAccessGranted()) {
+            new AlertDialog.Builder(this).setTitle("Permitir Não Perturbe")
+                    .setMessage("O NEON só ativará Não Perturbe durante jogos se você conceder acesso especial. A configuração original será restaurada ao sair.")
+                    .setPositiveButton("Abrir acesso especial", (d,w) ->
+                            startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)))
+                    .setNegativeButton("Cancelar", null).show();
+            return;
+        }
+        state.prefs.edit().putBoolean("use_dnd", true).apply();
+        message.setText("Não Perturbe será aplicado somente durante as sessões de jogo.");
+        refresh();
     }
 
     private void diagnose() {
