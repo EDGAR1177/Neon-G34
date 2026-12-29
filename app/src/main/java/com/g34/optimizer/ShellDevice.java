@@ -150,7 +150,7 @@ abstract class ShellDevice implements Engine.Device {
         if (configs.matches("(?is).*(downscal|scaling)\\w*\\s*[:=]\\s*0?\\.\\d.*")) {
             return "o jogo tem uma configuracao de resolucao reduzida";
         }
-        if (!configs.contains("No interventions found")) {
+        if (!Rules.noInterventions(configs)) {
             return "o Android ja possui intervencoes configuradas para o jogo; mantidas";
         }
         String modes = text(service().listModes(pkg));
@@ -163,7 +163,7 @@ abstract class ShellDevice implements Engine.Device {
         if (Rules.hasCustomConfig(configs)) {
             return "ja existe uma configuracao personalizada do jogo; mantida";
         }
-        return "custom|60".equals(value) ? null : "modo personalizado solicitado invalido";
+        return value.matches("custom\\|(45|60)") ? null : "modo personalizado solicitado invalido";
     }
 
     private static String shortText(String text) {

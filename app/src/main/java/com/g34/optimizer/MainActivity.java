@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     private Engine engine;
     private TextView shizukuState, statusState, readingState, message;
     private Button mainButton, appsButton, dndButton;
+    private BoltView bolt;
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
@@ -83,16 +84,23 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(BACKGROUND);
         getWindow().setNavigationBarColor(BACKGROUND);
 
-        TextView title = text(root, "NEON G34");
+        TextView title = text(root, "NEON X");
         title.setTextSize(34);
         title.setTextColor(LIGHT_BLUE);
         title.setLetterSpacing(0.15f);
         title.setShadowLayer(24, 0, 0, BLUE);
-        text(root, "G34 Optimizer " + Report.version(this) + " | " + Rules.MODE);
+        text(root, "NEON G34 " + Report.version(this) + " | " + Rules.MODE);
+        title.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+
+        bolt = new BoltView(this);
+        bolt.setActive(state.enabled());
+        bolt.setOnClickListener(v -> toggleOptimization());
+        LinearLayout.LayoutParams round = new LinearLayout.LayoutParams(dp(180), dp(180));
+        round.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        root.addView(bolt, round);
 
         mainButton = button(root, "", this::toggleOptimization);
-        mainButton.setTextSize(20);
-        mainButton.setMinHeight(dp(72));
+        mainButton.setTextSize(16);
         statusState = text(root, "");
         shizukuState = text(root, "");
         button(root, "Autorizar Shizuku", this::askPermission);
@@ -162,6 +170,7 @@ public class MainActivity extends Activity {
                 : ShizukuDevice.authorized() ? "conectado e autorizado" : "conectado, falta autorizar")
                 + "\nAcesso de uso: " + (GameWatcher.allowed(this) ? "permitido" : "falta permitir"));
         boolean enabled = state.enabled();
+        bolt.setActive(enabled);
         mainButton.setText(enabled ? "DESATIVAR ESTABILIDADE GAMER" : "ATIVAR ESTABILIDADE GAMER");
         mainButton.setBackground(card(enabled ? BLUE : CARD, LIGHT_BLUE));
         Session open = Session.decode(state.prefs.getString("session_open", ""));
@@ -225,6 +234,8 @@ public class MainActivity extends Activity {
         // nem exigir que o usuario escolha outros apps para detectar jogos.
         state.prefs.edit().putBoolean("enabled", true).remove("service_error").apply();
         startService();
+        bolt.setActive(true);
+        bolt.countdown();
         message.setText("Habilitado. Durante jogos reconhecidos, o NEON tentará limitar a tela a 60 Hz e, quando o Android oferecer suporte seguro, o jogo a 60 FPS. Se houver aquecimento elevado e o limite de FPS estiver sob controle do NEON, ele poderá reduzir temporariamente para 45 FPS. A resolução e a qualidade gráfica não são reduzidas.");
         refresh();
     }

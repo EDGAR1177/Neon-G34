@@ -361,13 +361,12 @@ public class EngineTest {
 
     @Test
     public void parsesCustomGameModeFpsWithoutAssumingOtherModes() {
-        String configs = "com.roblox.client interventions: mode=2,downscaleFactor=0.8,fps=30;mode=4,fps=60";
+        String configs = "com.roblox.client interventions: \n[Name:com.roblox.client Modes: {"
+                + "2=[Game Mode:2,Scaling:0.8,Use Angle:false,Fps:30,Loading Boost Duration:-1], "
+                + "4=[Game Mode:4,Scaling:-1.0,Use Angle:false,Fps:60,Loading Boost Duration:-1]}]";
         assertTrue(Rules.hasCustomConfig(configs));
         assertEquals("60", Rules.parseCustomFps(configs));
-        assertEquals("0", Rules.parseCustomFps("No interventions found for com.roblox.client"));
-        assertEquals("custom|60", Rules.gameModeState(
-                "com.roblox.client current mode: custom, available game modes: [standard,performance,battery]",
-                configs));
+        assertEquals("0", Rules.parseCustomFps(configs.substring(0, configs.indexOf("4=["))));
     }
 
     @Test
@@ -396,5 +395,76 @@ public class EngineTest {
         String customModes = "a.b current mode: standard, available game modes: [standard,performance,battery,custom]";
         assertTrue(Rules.modeAvailable(customModes, "custom"));
         assertNull(Rules.parseCurrentMode("Game mode not supported"));
+    }
+
+    // Saidas copiadas do Android 15 (emulador API 35).
+    private static final String NONE = "com.neonx.testgame interventions: \n"
+            + " No intervention found for package com.neonx.testgame";
+    private static final String CUSTOM = "com.neonx.testgame interventions: \n[Name:com.neonx.testgame Modes: "
+            + "{4=[Game Mode:4,Scaling:-1.0,Use Angle:false,Fps:60,Loading Boost Duration:-1]}]";
+
+    @Test
+    public void readsRealAndroid15GameModeAnswers() {
+        String standard = "com.neonx.testgame current mode: standard, available game modes: [standard,custom]";
+        String custom = "com.neonx.testgame current mode: custom, available game modes: [standard,custom]";
+        assertTrue(Rules.noInterventions(NONE));
+        assertTrue(!Rules.noInterventions(CUSTOM));
+        assertEquals("standard|0", Rules.gameModeState(standard, NONE));
+        assertEquals("custom|60", Rules.gameModeState(custom, CUSTOM));
+        assertEquals("custom|45", Rules.gameModeState(custom, CUSTOM.replace("Fps:60", "Fps:45")));
+        assertTrue(Rules.hasCustomConfig(CUSTOM));
+        assertTrue(!Rules.hasCustomConfig(NONE));
+        assertTrue(Rules.modeAvailable(standard, "custom"));
+    }
+
+    @Test
+    public void heatLowersToFortyFiveAndRecoversToSixty() {
+        ThermalGovernor g = new ThermalGovernor();
+        assertNull(g.read(0, 42f, Float.NaN));
+        assertEquals("45", g.read(0, 42f, Float.NaN));
+        g.reset();
+        assertEquals("45", g.read(ThermalGovernor.SEVERE, 30f, Float.NaN));
+        for (int i = 0; i < 4; i++) assertNull(g.read(0, 35f, 0.3f));
+        assertEquals("60", g.read(0, 35f, 0.3f));
+    }
+
+    @Test
+    public void middleTemperatureOrMissingSensorNeverRaisesTheLimit() {
+        ThermalGovernor g = new ThermalGovernor();
+        for (int i = 0; i < 4; i++) g.read(0, 35f, 0.3f);
+        assertNull(g.read(0, 40f, 0.3f)); // zona intermediaria zera a contagem
+        assertNull(g.read(0, 35f, 0.3f));
+        for (int i = 0; i < 10; i++) assertNull(g.read(0, Float.NaN, Float.NaN));
+    }
+
+    @Test
+    public void limitIsNotChangedTooOften() {
+        assertTrue(ThermalGovernor.mayChange(1_000_000, 0, 0));
+        assertTrue(!ThermalGovernor.mayChange(1_000_000, 999_000, 0));
+        assertTrue(!ThermalGovernor.mayChange(1_000_000, 0, 900_000));
+        assertTrue(ThermalGovernor.mayChange(1_100_000, 0, 900_000));
+    }
+
+    @Test
+    public void shizukuFailureIsNeverConfirmed() {
+        Engine broken = new Engine(new FakeDevice() {
+            @Override
+            public void write(String type, String pkg, String value) {
+                throw new IllegalStateException("Shizuku nao respondeu");
+            }
+        }, store);
+        for (Engine.Result r : broken.apply(Rules.changes(GAME, Arrays.asList(APP), false))) {
+            assertTrue(!Ops.is(Ops.from(r), Ops.APPLY, Ops.CONFIRMED));
+        }
+    }
+
+    @Test
+    public void restartedServiceRestoresFromTheJournal() {
+        optimize();
+        // O processo morre: outro motor, so com o registro salvo e o aparelho como ficou.
+        Engine restarted = new Engine(device, store);
+        restarted.restoreAll(false);
+        assertEquals("allow", app());
+        assertTrue(restarted.active().isEmpty());
     }
 }

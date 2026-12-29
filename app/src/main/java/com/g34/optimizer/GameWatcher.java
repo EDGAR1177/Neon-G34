@@ -34,8 +34,7 @@ final class GameWatcher {
     private volatile boolean applied;
     private volatile boolean busy;
     private volatile Session session;
-    private int coolReadings;
-    private int hotReadings;
+    private final ThermalGovernor governor = new ThermalGovernor();
     private String thermalFps = "60";
     private long thermalModeChangedAt;
     private long lastThermalAttempt;
@@ -212,31 +211,9 @@ final class GameWatcher {
         }
         MonitorService.Reading reading = MonitorService.read(context);
         long now = System.currentTimeMillis();
-        boolean headroomHigh = !Float.isNaN(reading.headroom) && reading.headroom >= 1.0f;
-        boolean hot = reading.thermal >= PowerManager.THERMAL_STATUS_SEVERE
-                || (!Float.isNaN(reading.batteryC) && reading.batteryC >= 41.5f)
-                || headroomHigh;
-        boolean headroomCool = Float.isNaN(reading.headroom) || reading.headroom < 0.5f;
-        String target;
-        // Histerese: exige leituras consecutivas e tempo minimo entre trocas.
-        // Estado SEVERE do Android continua sendo tratado imediatamente como quente.
-        if (hot) {
-            coolReadings = 0;
-            hotReadings++;
-            if (reading.thermal < PowerManager.THERMAL_STATUS_SEVERE && hotReadings < 2) return;
-            target = "45";
-        } else if (reading.thermal <= PowerManager.THERMAL_STATUS_LIGHT
-                && !Float.isNaN(reading.batteryC) && reading.batteryC < 39f && headroomCool) {
-            hotReadings = 0;
-            if (++coolReadings < 5) return;
-            target = "60";
-        } else {
-            hotReadings = 0;
-            coolReadings = 0;
-            return;
-        }
-        if (target.equals(thermalFps) || now - lastThermalAttempt < RETRY_MILLIS
-                || (thermalModeChangedAt != 0 && now - thermalModeChangedAt < 120_000)) return;
+        String target = governor.read(reading.thermal, reading.batteryC, reading.headroom);
+        if (target == null || target.equals(thermalFps)
+                || !ThermalGovernor.mayChange(now, lastThermalAttempt, thermalModeChangedAt)) return;
         lastThermalAttempt = now;
         submit(() -> {
             state.prefs.edit().putBoolean("running_ops", true).apply();
@@ -255,8 +232,7 @@ final class GameWatcher {
                 if (result.outcome == Engine.Outcome.APPLIED || result.outcome == Engine.Outcome.ALREADY) {
                     thermalFps = target;
                     thermalModeChangedAt = System.currentTimeMillis();
-                    coolReadings = 0;
-                    hotReadings = 0;
+                    governor.reset();
                     state.prefs.edit().putString("thermal_fps", target).apply();
                     state.history("proteção térmica: limite de " + Games.label(context, s.game) + " ajustado para " + target + " FPS; resolução preservada");
                 }
@@ -322,8 +298,7 @@ final class GameWatcher {
         session = s;
         loaded = false;
         applied = false;
-        coolReadings = 0;
-        hotReadings = 0;
+        governor.reset();
         thermalModeChangedAt = 0;
         thermalFps = "";
         state.prefs.edit().putString("thermal_fps", "").apply();

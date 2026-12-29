@@ -125,6 +125,7 @@ def status():
 
 # 1. Instalacao e inicializacao
 adb("wait-for-device")
+sh("wm density 120")  # o emulador e pequeno (320x640); assim o estado cabe na tela
 print("TELA:", sh("wm size"), sh("wm density"))
 sh("settings put system screen_off_timeout 1800000")
 shizuku_apk = glob.glob("shizuku/*.apk")[0]
@@ -197,6 +198,25 @@ sh(f"am start -n {GAME}/com.neonx.test.Main")
 check("5/6 jogo detectado e app de fundo restrito", wait_for(restricted, 45), background_op())
 gms = sh("cmd appops get com.google.android.gms RUN_ANY_IN_BACKGROUND")
 check("6 app do sistema nao e limitado", "ignore" not in gms, gms)
+def game_config():
+    return sh(f"cmd game list-configs {GAME}").replace("\n", " ")
+
+
+def refresh_rate():
+    return sh("settings get system peak_refresh_rate") + "|" + sh("settings get system min_refresh_rate")
+
+
+check("6 limite de 60 FPS aplicado", wait_for(lambda: "Fps:60" in game_config(), 30), game_config())
+check("6 tela em 60 Hz", wait_for(lambda: refresh_rate() == "60.0|60.0", 15), refresh_rate())
+
+# Aquecimento simulado pelo proprio Android: 60 -> 45 -> 60 FPS.
+sh("cmd thermalservice override-status 3")
+check("12 aquecimento severo baixa para 45 FPS", wait_for(lambda: "Fps:45" in game_config(), 90), game_config())
+sh("cmd thermalservice override-status 0")
+time.sleep(30)
+check("12 nao volta para 60 cedo demais", "Fps:45" in game_config(), game_config())
+check("12 volta para 60 FPS depois de esfriar", wait_for(lambda: "Fps:60" in game_config(), 180), game_config())
+sh("cmd thermalservice reset")
 print("faixa durante o jogo:", bucket(), "| zen:", zen())
 check("6 Nao perturbe ligado no jogo", wait_for(lambda: zen() == "1", 15), zen())
 time.sleep(100)
@@ -204,6 +224,8 @@ time.sleep(100)
 # 10. Sair restaura
 home()
 check("10 sair do jogo restaura o segundo plano", wait_for(lambda: not restricted(), 60), background_op())
+check("10 limite de FPS removido", wait_for(lambda: "No intervention found" in game_config(), 30), game_config())
+check("10 tela restaurada", wait_for(lambda: refresh_rate() == "null|null", 30), refresh_rate())
 check("10 faixa restaurada", wait_for(lambda: bucket() == original_bucket, 30), bucket())
 check("10 Nao perturbe restaurado", wait_for(lambda: zen() == original_zen, 30), zen())
 time.sleep(8)
@@ -256,6 +278,46 @@ home()
 sh(f"am start -n {GAME}/com.neonx.test.Main")
 time.sleep(25)
 check("2 desativado nao mexe em nada", not restricted() and zen() == original_zen, background_op())
+
+# Manutencao nativa (botao), com o monitoramento desligado e sem jogo aberto
+home()
+sh(f"am force-stop {GAME}")
+open_app()
+tap("Otimização nativa do jogo")
+tap("Jogo Teste", scroll=False)
+tap("Executar", scroll=False, wait=40)
+found = ""
+for _ in range(8):
+    found += screen()
+    swipe(0.75, 0.35)
+check("13 manutencao nativa responde", "COMPILACAO DO JOGO" in found, found[-600:])
+top()
+
+# Reinicio do aparelho no meio de uma sessao
+tap("ATIVAR ESTABILIDADE")
+time.sleep(5)
+home()
+sh(f"am start -n {GAME}/com.neonx.test.Main")
+check("14 sessao antes do reinicio", wait_for(restricted, 45), background_op())
+time.sleep(30)
+adb("reboot")
+time.sleep(15)
+adb("wait-for-device", timeout=300)
+wait_for(lambda: sh("getprop sys.boot_completed") == "1", 300)
+time.sleep(30)
+sh("input keyevent KEYCODE_WAKEUP")
+sh("wm dismiss-keyguard")
+print("APOS REINICIO:", background_op(), "|", game_config(), "|", refresh_rate())
+open_app()
+time.sleep(25)
+start_shizuku()
+open_app()
+check("14 restaura segundo plano apos reinicio", wait_for(lambda: not restricted(), 120), background_op())
+check("14 restaura FPS apos reinicio", wait_for(lambda: "No intervention found" in game_config(), 60), game_config())
+check("14 restaura tela apos reinicio", wait_for(lambda: refresh_rate() == "null|null", 60), refresh_rate())
+open_app()
+if "DESATIVAR ESTABILIDADE" in screen():
+    tap("DESATIVAR ESTABILIDADE")
 
 # 11. Autorizacao revogada
 home()

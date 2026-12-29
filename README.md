@@ -70,3 +70,12 @@ Versão anterior para recuperação: branch `estavel-2.0`.
   (botão "Escolher apps que nunca são limitados").
 - O modo de desempenho fixo sai quando o aparelho esquenta.
 - O teste no emulador só roda com `[e2e]` na mensagem do commit ou manualmente.
+
+## Versão 3.3
+
+- Visual NEON X: raio no círculo com contagem na ativação.
+- Corrigido o limite de 60 FPS, que nunca era aplicado: o app esperava um formato de resposta do
+  `cmd game` diferente do que o Android 15 usa.
+- A redução para 45 FPS no aquecimento é testada no emulador com o estado térmico simulado.
+- O modo de desempenho fixo fica "não suportado": o Android 15 emulado aceita o comando, mas não
+  informa o estado, então o app não liga o que não consegue conferir.

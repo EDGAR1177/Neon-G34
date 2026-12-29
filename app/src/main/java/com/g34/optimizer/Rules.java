@@ -15,8 +15,10 @@ public final class Rules {
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
     private static final Pattern MODES = Pattern.compile("available game modes: \\[([a-z, ]*)\\]");
     private static final Pattern PRESSURE = Pattern.compile("(?m)^some avg10=([0-9]+(?:\\.[0-9]+)?)\\b");
-    private static final Pattern CUSTOM_MODE = Pattern.compile("(?:^|[;,\\s])mode=4(?:[,;\\s]|$)");
-    private static final Pattern FPS = Pattern.compile("(?:^|[,\\s])fps=([0-9]+)\\b");
+    // Formato real do "cmd game list-configs" no Android 15:
+    // Modes: {4=[Game Mode:4,Scaling:-1.0,Use Angle:false,Fps:60,Loading Boost Duration:-1]}
+    private static final Pattern CUSTOM_MODE = Pattern.compile("\\[Game Mode:4\\b([^\\]]*)\\]");
+    private static final Pattern FPS = Pattern.compile(",Fps:([0-9]+)\\b");
 
     private Rules() { }
 
@@ -112,16 +114,17 @@ public final class Rules {
         return m.find() ? m.group(1) : null;
     }
 
-    /** Le o FPS apenas da intervencao custom (modo 4), nunca de outro modo. */
+    /** Le o FPS apenas da intervencao custom (modo 4), nunca de outro modo. "0" = sem limite. */
     public static String parseCustomFps(String output) {
         Matcher mode = CUSTOM_MODE.matcher(output);
         if (!mode.find()) return "0";
-        int start = output.indexOf("mode=4");
-        int end = output.indexOf(';', start);
-        if (end < 0) end = output.indexOf('\n', start);
-        if (end < 0) end = output.length();
-        Matcher fps = FPS.matcher(output.substring(start, end));
+        Matcher fps = FPS.matcher(mode.group(1));
         return fps.find() ? fps.group(1) : "0";
+    }
+
+    /** O Android respondeu que o jogo nao tem nenhuma intervencao? */
+    public static boolean noInterventions(String configs) {
+        return configs.contains("No intervention found");
     }
 
     public static boolean hasCustomConfig(String output) {
