@@ -2,8 +2,6 @@ package com.g34.optimizer;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /** Roda no processo do Shizuku (UID shell). Somente comandos fixos, com argumentos validados. */
@@ -100,27 +98,6 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     @Override
     public void destroy() {
         System.exit(0);
-    }
-
-    @Override
-    public String diagnose(String game) {
-        StringBuilder out = new StringBuilder();
-        append(out, "getprop", "ro.product.model");
-        append(out, "getprop", "ro.build.version.release");
-        if (Rules.validPackage(game)) {
-            append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
-            // Descobre o que o fabricante realmente oferece para este jogo.
-            // Apenas consulta; nenhum Game Mode e ativado ou alterado.
-            append(out, "cmd", "game", "list-modes", game);
-            append(out, "cmd", "game", "list-configs", game);
-            append(out, "device_config", "get", "game_overlay", game);
-        }
-        // Auditoria somente de leitura: nao desativa protecoes nem altera limites.
-        append(out, "device_config", "get", "activity_manager", "max_phantom_processes");
-        append(out, "settings", "get", "global", "settings_enable_monitor_phantom_procs");
-        append(out, "logcat", "-g");
-        append(out, "dumpsys", "thermalservice");
-        return out.toString();
     }
 
     @Override
@@ -311,85 +288,12 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         return run("cmd", "notification", "set_dnd", names[Integer.parseInt(value)]);
     }
 
-    /** Compacta a memoria dos processos do app sem fecha-los. Retorna "quantos antesKB depoisKB". */
-    @Override
-    public String compact(String pkg) {
-        check(pkg);
-        List<String[]> before = processes(pkg);
-        if (before == null) return "1\nnao foi possivel listar os processos";
-        int done = 0;
-        String error = "";
-        for (String[] process : before) {
-            String out = run("am", "compact", "full", process[0]);
-            if (out.startsWith("0\n") && !out.contains("Error")) done++;
-            else error = out.replace('\n', ' ');
-        }
-        if (done == 0 && !before.isEmpty()) return "1\n" + error;
-        try {
-            Thread.sleep(1500); // a compactacao e assincrona
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
-        }
-        List<String[]> after = processes(pkg);
-        if (after == null) return "1\nnao foi possivel conferir";
-        // So os processos que existem antes e depois: um que saiu nao conta como compactado.
-        long was = 0, now = 0;
-        for (String[] a : before) {
-            for (String[] b : after) {
-                if (a[0].equals(b[0]) && a[1].matches("\\d+") && b[1].matches("\\d+")) {
-                    was += Long.parseLong(a[1]);
-                    now += Long.parseLong(b[1]);
-                    break;
-                }
-            }
-        }
-        return "0\n" + done + " " + was + " " + now;
-    }
-
-    @Override
-    public String thermals() {
-        return run(60_000, "dumpsys", "thermalservice");
-    }
-
-    @Override
-    public String memoryPressure() {
-        return run("cat", "/proc/pressure/memory");
-    }
-
-    /** Quantos processos pertencem a apps (usuario u0_a...). */
-    @Override
-    public String countAppProcesses() {
-        String all = run(500_000, "ps", "-A", "-o", "USER,NAME");
-        if (!all.startsWith("0\n")) return all;
-        int count = 0;
-        for (String line : all.split("\n")) {
-            if (line.matches("\\s*u\\d+_a\\d+\\s+.*")) count++;
-        }
-        return "0\n" + count;
-    }
-
-    /** {nome, RSS em KB} dos processos do pacote, ou null se o "ps" falhar. */
-    private List<String[]> processes(String pkg) {
-        String all = run(500_000, "ps", "-A", "-o", "NAME,RSS");
-        if (!all.startsWith("0\n")) return null;
-        List<String[]> found = new ArrayList<>();
-        for (String line : all.split("\n")) {
-            String[] p = line.trim().split("\\s+");
-            if (p.length == 2 && (p[0].equals(pkg) || p[0].startsWith(pkg + ":"))) found.add(p);
-        }
-        return found;
-    }
-
     private static void checkOp(String op) {
         if (!op.matches("RUN_IN_BACKGROUND|WAKE_LOCK")) throw new IllegalArgumentException("operacao");
     }
 
     private static void check(String pkg) {
         if (!Rules.validPackage(pkg)) throw new IllegalArgumentException("pacote invalido");
-    }
-
-    private void append(StringBuilder out, String... command) {
-        out.append("\n$ ").append(String.join(" ", command)).append('\n').append(run(command)).append('\n');
     }
 
     private String run(String... command) {
