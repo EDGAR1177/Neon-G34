@@ -21,9 +21,11 @@ public class AppState implements Engine.Store {
     private static final int HISTORY_LIMIT = 200;
 
     final SharedPreferences prefs;
+    private final SnapshotStore snapshotStore;
 
     AppState(Context context) {
         prefs = context.getApplicationContext().getSharedPreferences("app", Context.MODE_PRIVATE);
+        snapshotStore = new SnapshotStore(context);
     }
 
     static boolean supportedModel() {
@@ -89,13 +91,26 @@ public class AppState implements Engine.Store {
 
     @Override
     public List<String> entries() {
-        String all = prefs.getString("journal", "");
-        return all.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(all.split("\n")));
+        if (snapshotStore.file().exists()) {
+            List<String> stored = snapshotStore.readLines();
+            if (!snapshotStore.lastError().isEmpty()) {
+                prefs.edit().putString("snapshot_error", snapshotStore.lastError()).apply();
+            }
+            return stored;
+        }
+        String legacy = prefs.getString("journal", "");
+        List<String> migrated = legacy.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(legacy.split("\\n")));
+        if (!migrated.isEmpty() && snapshotStore.writeLines(migrated)) {
+            prefs.edit().remove("journal").remove("snapshot_error").commit();
+        }
+        return migrated;
     }
 
     @Override
     public boolean save(List<String> entries) {
-        return prefs.edit().putString("journal", String.join("\n", entries)).commit();
+        boolean saved = snapshotStore.writeLines(entries);
+        prefs.edit().putString("snapshot_error", saved ? "" : snapshotStore.lastError()).commit();
+        return saved;
     }
 
     @Override
