@@ -39,12 +39,12 @@ final class Optimizer {
 
         Engine engine = new Engine(new ShizukuDevice(context), state);
         List<Engine.Change> changes = new ArrayList<>();
-        changes.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
-
-        // O teto térmico só é alterado se o Game Mode for compatível e estiver sob controle do NEON.
-        MonitorService.Reading thermal = MonitorService.read(context);
-        String safeFps = thermal.hot() ? "45" : gameFps;
-        changes.add(GameModeOptimizer.change(game, safeFps));
+        if (!ProfileRouter.isCloud(game)) {
+            changes.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
+            MonitorService.Reading thermal = MonitorService.read(context);
+            String safeFps = thermal.hot() ? "45" : gameFps;
+            changes.add(GameModeOptimizer.change(game, safeFps));
+        }
 
         // AppOps é uma camada independente. Apps bancários e VPN ficam protegidos.
         changes.addAll(new AppOpsOptimizer(context, state).changes(game));
