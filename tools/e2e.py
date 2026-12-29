@@ -287,11 +287,18 @@ open_app()
 tap("Otimização nativa do jogo")
 tap("Jogo Teste", scroll=False)
 tap("Executar", scroll=False, wait=40, exact=True)
+started = time.time()
 found = ""
+while time.time() - started < 360:  # o proprio app limita a 120 s + 180 s
+    found = screen()
+    if "Executando manutenção" not in found:
+        break
+    time.sleep(10)
+print(f"manutencao levou {int(time.time() - started)} s", flush=True)
 for _ in range(8):
     found += screen()
     swipe(0.75, 0.35)
-check("13 manutencao nativa responde", "COMPILACAO DO JOGO" in found, found[-600:])
+check("13 manutencao nativa responde", "COMPILACAO DO JOGO" in found, found[-900:])
 top()
 
 # Reinicio do aparelho no meio de uma sessao
