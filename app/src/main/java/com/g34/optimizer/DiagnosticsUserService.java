@@ -23,7 +23,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 return new org.json.JSONObject().put("exitCode", -1)
                         .put("stdout", "").put("stderr", e.toString()).toString();
             } catch (org.json.JSONException impossible) {
-                return "{\\"exitCode\\":-1,\\"stdout\\":\\",\\"stderr\\":\\"erro interno\\"}";
+                return "{\\"exitCode\\":-1,\\"stdout\\":\\"\\",\\"stderr\\":\\"erro interno\\"}";
             }
         }
     }
@@ -52,7 +52,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 && c[2].equals("global") && c[3].equals("zen_mode")) return true;
         if (c.length == 5 && c[0].equals("settings") && c[1].equals("put")
                 && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate")
-                && c[4].matches("unset|0(?:\\\\.0+)?|(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\\\.[0-9]+)?")) return true;
+                && validRefresh(c[4])) return true;
         return c.length == 4 && c[0].equals("settings") && c[1].equals("delete")
                 && c[2].equals("system") && c[3].matches("peak_refresh_rate|min_refresh_rate");
     }
@@ -89,7 +89,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                     if (output.size() < LIMIT) output.write(buffer, 0, Math.min(n, LIMIT - output.size()));
                 }
             }
-        } catch (Exception ignored) {
+        } catch (Exception e) {
             // O processo pode terminar antes de fechar o descritor.
         }
     }
@@ -410,7 +410,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                             if (bytes.size() < limit) bytes.write(buffer, 0, Math.min(n, limit - bytes.size()));
                         }
                     }
-                } catch (Exception ignored) {
+        } catch (Exception e) {
                     // processo encerrado
                 }
             });
