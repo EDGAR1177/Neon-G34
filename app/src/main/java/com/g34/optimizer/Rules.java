@@ -6,60 +6,55 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Perfis e interpretacao das respostas do Android. Sem dependencias do Android. */
+/** Regras do modo unico, "Estabilidade Gamer". Sem Android, para testar. */
 public final class Rules {
-    public static final int NONE = 0, ECONOMY = 1, BALANCED = 2, EXTREME = 3;
+    public static final String MODE = "Estabilidade Gamer";
+
     private static final Pattern PACKAGE = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+");
     private static final Pattern CURRENT_MODE =
             Pattern.compile("current mode: (standard|performance|battery|custom)\\b");
     private static final Pattern MODES = Pattern.compile("available game modes: \\[([a-z, ]*)\\]");
+    private static final Pattern PRESSURE = Pattern.compile("(?m)^some avg10=([0-9]+(?:\\.[0-9]+)?)\\b");
+    private static final Pattern CUSTOM_MODE = Pattern.compile("(?:^|[;,\\s])mode=4(?:[,;\\s]|$)");
+    private static final Pattern FPS = Pattern.compile("(?:^|[,\\s])fps=([0-9]+)\\b");
 
     private Rules() { }
 
-    public static String name(int profile) {
-        switch (profile) {
-            case ECONOMY: return "Economia de bateria";
-            case BALANCED: return "Equilibrado";
-            case EXTREME: return "Extreme";
-            default: return "Nenhum";
-        }
+    /**
+     * Limita somente execucao em segundo plano nos apps escolhidos.
+     * Nao altera standby bucket: ele controla principalmente jobs/alarmes e o Android o reclassifica sozinho.
+     */
+    public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd) {
+        return changes(game, apps, dnd, "60");
     }
 
-    public static int monitorSeconds(int profile) {
-        return profile == ECONOMY ? 60 : profile == EXTREME ? 20 : 30;
-    }
-
-    /** gameMode e dnd = usuario autorizou; hot = aquecimento severo. */
-    public static List<Engine.Change> changes(int profile, String game, Collection<String> apps,
-            boolean gameMode, boolean dnd, boolean hot) {
+    public static List<Engine.Change> changes(String game, Collection<String> apps, boolean dnd, String gameFps) {
+        if (gameFps == null || !gameFps.matches("45|60")) throw new IllegalArgumentException("limite FPS invalido");
         List<Engine.Change> list = new ArrayList<>();
-        if (profile == NONE) return list;
-        String bucket = profile == BALANCED ? "30" : "40"; // 30 = frequent, 40 = rare
+        // Mantem a tela em 60 Hz durante qualquer jogo; restaura os valores ao sair.
+        list.add(new Engine.Change(Engine.DISPLAY_REFRESH, "sistema", "60.0|60.0"));
+        // Tenta limitar qualquer jogo reconhecido a 60 FPS pelo Game Mode.
+        // ShellDevice so aplica se o Android oferecer custom e nao houver override preexistente.
+        list.add(new Engine.Change(Engine.GAME_MODE, game, "custom|" + gameFps));
+        // Perfil global temporario: so e aplicado apos leitura verificavel e filtro termico no motor.
+        list.add(new Engine.Change(Engine.FIXED_PERFORMANCE, "sistema", "true"));
         for (String app : apps) {
             if (!validPackage(app) || app.equals(game)) continue;
-            // A faixa vai antes do bloqueio, que pode trava-la.
-            list.add(new Engine.Change(Engine.BUCKET, app, bucket));
+            // Duas protecoes independentes de AppOps: execucao em segundo plano
+            // e inicio de operacoes em segundo plano. Ambas sao registradas e restauradas.
             list.add(new Engine.Change(Engine.BACKGROUND, app, "ignore"));
-            if (profile != BALANCED) list.add(new Engine.Change(Engine.WAKE_LOCK, app, "ignore"));
-            if (profile == EXTREME) list.add(new Engine.Change(Engine.RUN_IN_BACKGROUND, app, "ignore"));
+            list.add(new Engine.Change(Engine.RUN_IN_BACKGROUND, app, "ignore"));
         }
-        if (gameMode && validPackage(game) && profile != BALANCED && !(hot && profile == EXTREME)) {
-            list.add(new Engine.Change(Engine.GAME_MODE, game, profile == ECONOMY ? "battery" : "performance"));
-        }
-        if (dnd && profile != ECONOMY && validPackage(game)) {
-            list.add(new Engine.Change(Engine.DND, "sistema", "1"));
-        }
+        if (dnd) list.add(new Engine.Change(Engine.DND, "sistema", "1"));
         return list;
     }
 
-    /** Equilibrado e Extreme liberam a memoria dos apps escolhidos ao ativar. */
-    public static boolean freesMemory(int profile) {
-        return profile == BALANCED || profile == EXTREME;
-    }
 
-    /** So o Extreme repete durante o jogo: memoria apertada, sem calor severo, a cada 5 min no maximo. */
-    public static boolean freesAgain(int profile, long freeMb, boolean lowMemory, boolean hot, long seconds) {
-        return profile == EXTREME && !hot && seconds >= 300 && (lowMemory || freeMb < 600);
+
+    /** Le apenas os parsers de saidas usados pelo adaptador; nao ativa limpeza de memoria. */
+    static double parsePressure(String text) {
+        Matcher m = PRESSURE.matcher(text);
+        return m.find() ? Double.parseDouble(m.group(1)) : Double.NaN;
     }
 
     /** Saida de "am get-standby-bucket PKG": um numero conhecido. */
@@ -103,6 +98,28 @@ public final class Rules {
     public static String parseCurrentMode(String output) {
         Matcher m = CURRENT_MODE.matcher(output);
         return m.find() ? m.group(1) : null;
+    }
+
+    /** Le o FPS apenas da intervencao custom (modo 4), nunca de outro modo. */
+    public static String parseCustomFps(String output) {
+        Matcher mode = CUSTOM_MODE.matcher(output);
+        if (!mode.find()) return "0";
+        int start = output.indexOf("mode=4");
+        int end = output.indexOf(';', start);
+        if (end < 0) end = output.indexOf('\n', start);
+        if (end < 0) end = output.length();
+        Matcher fps = FPS.matcher(output.substring(start, end));
+        return fps.find() ? fps.group(1) : "0";
+    }
+
+    public static boolean hasCustomConfig(String output) {
+        return CUSTOM_MODE.matcher(output).find();
+    }
+
+    public static String gameModeState(String modes, String configs) {
+        String mode = parseCurrentMode(modes);
+        String fps = parseCustomFps(configs);
+        return mode == null ? null : mode + "|" + fps;
     }
 
     public static boolean modeAvailable(String output, String mode) {

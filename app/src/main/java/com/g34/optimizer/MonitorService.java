@@ -23,71 +23,38 @@ import java.util.Locale;
 public class MonitorService extends Service {
     static volatile boolean running;
     private static final String CHANNEL = "monitor";
+    private static final long WATCH_INTERVAL_MS = 10_000, STATUS_INTERVAL_MS = 60_000;
     private HandlerThread thread;
     private Handler handler;
     private AppState state;
     private String lastText = "";
     private GameWatcher watcher;
-    private PowerManager.OnThermalStatusChangedListener thermalListener;
 
     private final Runnable watch = new Runnable() {
         @Override
         public void run() {
             try {
                 watcher.check();
-                guardHeat();
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", e.toString()).apply();
             }
-            handler.postDelayed(this, state.prefs.getBoolean("auto", false) ? 3000
-                    : GameWatcher.allowed(MonitorService.this) ? 5000 : 10000);
+            handler.postDelayed(this, WATCH_INTERVAL_MS);
         }
     };
-
-    /** Severo: desfaz o modo performance. So volta quando cair para "leve" ou menos. */
-    private void guardHeat() {
-        int status = getSystemService(PowerManager.class).getCurrentThermalStatus();
-        boolean hold = state.prefs.getBoolean("thermal_hold", false);
-        if (status >= PowerManager.THERMAL_STATUS_SEVERE && !hold) {
-            state.prefs.edit().putBoolean("thermal_hold", true).commit();
-            state.history("protecao termica: aquecimento severo; novos pedidos de desempenho bloqueados");
-            AppState.WORKER.execute(() -> {
-                Engine engine = new Engine(new ShizukuDevice(this), state);
-                for (Engine.Entry e : engine.active()) {
-                    if (e.type.equals(Engine.GAME_MODE) && e.applied.equals("performance")) {
-                        Engine.Result result = engine.restore(e.key(), false);
-                        state.evidence(java.util.Collections.singletonList(result));
-                        if (result.outcome == Engine.Outcome.RESTORED) {
-                            state.prefs.edit().putBoolean("heat_removed", true)
-                                    .putString("ok_heat", AppState.time(System.currentTimeMillis())).commit();
-                        }
-                    }
-                }
-            });
-        } else if (status <= PowerManager.THERMAL_STATUS_LIGHT && hold) {
-            state.prefs.edit().putBoolean("thermal_hold", false).commit();
-            state.history("protecao termica: temperatura voltou ao normal");
-            // Devolve so o modo que o proprio calor desfez, conferindo dentro da fila.
-            AppState.WORKER.execute(() -> {
-                if (state.profile() != Rules.EXTREME || !state.prefs.getBoolean("heat_removed", false)
-                        || !state.prefs.getBoolean("use_game_mode", false)) {
-                    return;
-                }
-                state.prefs.edit().remove("heat_removed").commit();
-                Engine engine = new Engine(new ShizukuDevice(this), state);
-                state.evidence(java.util.Collections.singletonList(
-                        engine.add(new Engine.Change(Engine.GAME_MODE, state.game(), "performance"))));
-            });
-        }
-    }
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             try {
                 Reading reading = read(MonitorService.this);
-                String text = reading.summary() + " | " + Rules.name(state.profile())
-                        + (ShizukuDevice.connected() ? "" : " | Shizuku desconectado");
+                Session open = Session.decode(state.prefs.getString("session_open", ""));
+                String thermalFps = open != null ? state.prefs.getString("thermal_fps", "") : "";
+                String text = reading.summary() + " | " + (open != null
+                        ? "jogo: " + Games.label(MonitorService.this, open.game) : "aguardando jogo")
+                        + (thermalFps.matches("45|60") ? " | limite Game Mode NEON: " + thermalFps + " FPS" : "")
+                        + (state.prefs.getBoolean("restore_waiting", false)
+                        ? " | RESTAURAÇÃO PENDENTE: inicie o Shizuku"
+                        : ShizukuDevice.connected() ? "" : " | Shizuku desconectado");
                 if (running && !text.equals(lastText)) {
                     getSystemService(NotificationManager.class).notify(1, notification(reading.hot(), text));
                     lastText = text;
@@ -96,7 +63,7 @@ public class MonitorService extends Service {
             } catch (RuntimeException e) {
                 state.prefs.edit().putString("service_error", e.toString()).apply();
             }
-            handler.postDelayed(this, Rules.monitorSeconds(state.profile()) * 1000L);
+            handler.postDelayed(this, STATUS_INTERVAL_MS);
         }
     };
 
@@ -107,14 +74,15 @@ public class MonitorService extends Service {
         int thermal;
 
         boolean hot() {
-            return thermal >= PowerManager.THERMAL_STATUS_MODERATE || batteryC >= 42f;
+            return thermal >= PowerManager.THERMAL_STATUS_MODERATE || batteryC >= 42f
+                    || (!Float.isNaN(headroom) && headroom >= 0.8f);
         }
 
         String summary() {
             return String.format(Locale.ROOT, "RAM livre %d MB%s | Bateria %s | %s", freeMb,
                     lowMemory ? " (baixa)" : "",
                     Float.isNaN(batteryC) ? "?" : String.format(Locale.ROOT, "%.1f C", batteryC),
-                    thermalName(thermal));
+                    thermalName(thermal) + (Float.isNaN(headroom) ? "" : String.format(Locale.ROOT, " | folga térmica 10s %.2f", headroom)));
         }
     }
 
@@ -132,6 +100,15 @@ public class MonitorService extends Service {
         }
         PowerManager power = context.getSystemService(PowerManager.class);
         r.thermal = power.getCurrentThermalStatus();
+        // Leitura preditiva de 10 s. E somente telemetria: nao altera clocks nem modos.
+        try {
+            r.headroom = power.getThermalHeadroom(10);
+            if (Float.isInfinite(r.headroom) || r.headroom < 0f || r.headroom > 1.5f) {
+                r.headroom = Float.NaN;
+            }
+        } catch (RuntimeException ignored) {
+            r.headroom = Float.NaN;
+        }
         return r;
     }
 
@@ -160,8 +137,6 @@ public class MonitorService extends Service {
         watcher = new GameWatcher(this, state, handler);
         handler.post(tick);
         handler.post(watch);
-        thermalListener = status -> handler.post(this::guardHeat);
-        getSystemService(PowerManager.class).addThermalStatusListener(thermalListener);
     }
 
     private Notification notification(boolean hot, String text) {
@@ -191,9 +166,6 @@ public class MonitorService extends Service {
     @Override
     public void onDestroy() {
         running = false;
-        if (thermalListener != null) {
-            getSystemService(PowerManager.class).removeThermalStatusListener(thermalListener);
-        }
         if (thread != null) {
             handler.post(watcher::stop);
             thread.quitSafely();

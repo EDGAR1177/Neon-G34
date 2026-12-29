@@ -6,3 +6,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "G34Optimizer"
 include ':app'
+// Apps de teste, so no emulador: gradle assembleDebug -Pprobe
+if (gradle.startParameter.projectProperties.containsKey('probe')) include ':testgame'

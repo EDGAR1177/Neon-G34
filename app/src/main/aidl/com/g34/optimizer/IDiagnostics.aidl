@@ -22,5 +22,14 @@ interface IDiagnostics {
     String getDnd() = 17;
     String setDnd(String value) = 18;
     String compact(String pkg) = 19;
-    String forceStop(String pkg) = 20;
+    String thermals() = 20;
+    String countAppProcesses() = 21;
+    String memoryPressure() = 22;
+    String setGameModeFps(String pkg, String fps) = 23;
+    String resetGameModeConfig(String pkg) = 24;
+    String getDisplayRefresh() = 25;
+    String setDisplayRefresh(String value) = 26;
+    String getFixedPerformance() = 27;
+    String setFixedPerformance(String value) = 28;
+    String runStorageMaintenance(String gamePackage) = 29;
 }

@@ -3,7 +3,9 @@ package com.g34.optimizer;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 
 /** Uma partida registrada e a comparacao entre partidas. Sem Android, para ser testado. */
@@ -11,30 +13,40 @@ final class Session {
     static final int MIN_SECONDS = 30, MIN_FRAMES = 600;
     private static final int TIMELINE_LIMIT = 120;
 
-    String game = "", frameNote = "nenhuma leitura de quadros", signature = "";
+    String game = "", frameNote = "nenhuma leitura de quadros";
     long start, end, lastSample;
-    int profile = -1;
-    boolean optimized, mixed, charging, interrupted;
+    boolean charging, interrupted;
+    int appsFirst = -1, appsLast = -1;
+    final Map<String, Float> sensors = new LinkedHashMap<>();
     long ramStart, ramEnd, ramMin, ramMax;
     float tempStart = Float.NaN, tempEnd = Float.NaN, tempMax = Float.NaN;
+    float headroomStart = Float.NaN, headroomEnd = Float.NaN, headroomMax = Float.NaN;
     int thermalStart, thermalWorst, samples, gaps;
     long gapSeconds, frames, frameMs, slow, freezes;
-    final List<String> before = new ArrayList<>(), applied = new ArrayList<>(),
-            events = new ArrayList<>(), info = new ArrayList<>(), timeline = new ArrayList<>();
+    final List<String> info = new ArrayList<>(), timeline = new ArrayList<>();
 
     static Session begin(String game, long now, long ram, float temp, int thermal) {
+        return begin(game, now, ram, temp, thermal, Float.NaN);
+    }
+
+    static Session begin(String game, long now, long ram, float temp, int thermal, float headroom) {
         Session s = new Session();
         s.game = game;
         s.start = s.end = s.lastSample = now;
         s.ramStart = s.ramEnd = s.ramMin = s.ramMax = ram;
         s.tempStart = s.tempEnd = s.tempMax = temp;
-        s.thermalStart = s.thermalWorst = thermal;
+         s.thermalStart = s.thermalWorst = thermal;
+        s.setHeadroom(headroom, true);
         s.samples = 1;
-        s.addTimeline(now, ram, temp, thermal);
+        s.addTimeline(now, ram, temp, thermal, headroom);
         return s;
     }
 
     void sample(long now, long ram, float temp, int thermal) {
+        sample(now, ram, temp, thermal, Float.NaN);
+    }
+
+    void sample(long now, long ram, float temp, int thermal, float headroom) {
         long silent = (now - lastSample) / 1000;
         if (silent > 45) {
             gaps++;
@@ -50,19 +62,21 @@ final class Session {
             if (Float.isNaN(tempMax) || temp > tempMax) tempMax = temp;
         }
         thermalWorst = Math.max(thermalWorst, thermal);
-        addTimeline(now, ram, temp, thermal);
+        setHeadroom(headroom, false);
+        addTimeline(now, ram, temp, thermal, headroom);
     }
 
-    /** Condicao de otimizacao; se mudar no meio, a partida nao serve para comparar. */
-    void condition(int profileNow, boolean optimizedNow, String signatureNow) {
-        if (profile == -1) {
-            profile = profileNow;
-            optimized = optimizedNow;
-            signature = signatureNow;
-        } else if (optimized != optimizedNow || !signature.equals(signatureNow)
-                || (optimizedNow && profile != profileNow)) {
-            mixed = true;
+    /** Guarda o maior valor visto de cada sensor. */
+    void addSensors(Map<String, Float> values) {
+        for (Map.Entry<String, Float> e : values.entrySet()) {
+            sensors.merge(e.getKey(), e.getValue(), Math::max);
         }
+    }
+
+    void addAppProcesses(int count) {
+        if (count < 0) return;
+        if (appsFirst < 0) appsFirst = count;
+        appsLast = count;
     }
 
     /** Leituras acumuladas: vale a que tiver mais quadros. */
@@ -91,8 +105,15 @@ final class Session {
         return 100.0 * slow / frames;
     }
 
-    private void addTimeline(long now, long ram, float temp, int thermal) {
-        timeline.add((now - start) / 1000 + "," + temp + "," + ram + "," + thermal);
+    private void setHeadroom(float value, boolean first) {
+        if (Float.isNaN(value) || Float.isInfinite(value) || value < 0f || value > 1.5f) return;
+        if (first || Float.isNaN(headroomStart)) headroomStart = value;
+        headroomEnd = value;
+        if (Float.isNaN(headroomMax) || value > headroomMax) headroomMax = value;
+    }
+
+    private void addTimeline(long now, long ram, float temp, int thermal, float headroom) {
+        timeline.add((now - start) / 1000 + "," + temp + "," + ram + "," + thermal + "," + headroom);
         if (timeline.size() > TIMELINE_LIMIT) {
             for (int i = timeline.size() - 2; i > 0; i -= 2) timeline.remove(i);
         }
@@ -101,19 +122,19 @@ final class Session {
     String encode() {
         StringBuilder s = new StringBuilder();
         s.append("g=").append(game).append("\nn=").append(frameNote.replace('\n', ' '));
-        s.append("\nv=").append(start).append(',').append(end).append(',').append(lastSample)
-                .append(',').append(profile).append(',').append(optimized).append(',').append(mixed)
+        s.append("\nw=").append(start).append(',').append(end).append(',').append(lastSample)
                 .append(',').append(charging).append(',').append(interrupted).append(',').append(ramStart)
                 .append(',').append(ramEnd).append(',').append(ramMin).append(',').append(ramMax)
                 .append(',').append(tempStart).append(',').append(tempEnd).append(',').append(tempMax)
                 .append(',').append(thermalStart).append(',').append(thermalWorst).append(',').append(samples)
                 .append(',').append(gaps).append(',').append(gapSeconds).append(',').append(frames)
-                .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes);
-        s.append("\ns=").append(signature);
+                .append(',').append(frameMs).append(',').append(slow).append(',').append(freezes)
+                 .append(',').append(appsFirst).append(',').append(appsLast)
+                .append(',').append(headroomStart).append(',').append(headroomEnd).append(',').append(headroomMax);
+        for (Map.Entry<String, Float> e : sensors.entrySet()) {
+            s.append("\nx=").append(e.getValue()).append(',').append(e.getKey());
+        }
         for (String x : info) s.append("\ni=").append(x.replace('\n', ' '));
-        for (String x : before) s.append("\nb=").append(x.replace('\n', ' '));
-        for (String x : applied) s.append("\na=").append(x.replace('\n', ' '));
-        for (String x : events) s.append("\ne=").append(x.replace('\n', ' '));
         for (String x : timeline) s.append("\nt=").append(x);
         return s.toString();
     }
@@ -127,21 +148,17 @@ final class Session {
                 char key = line.charAt(0);
                 if (key == 'g') s.game = x;
                 else if (key == 'n') s.frameNote = x;
-                else if (key == 's') s.signature = x;
                 else if (key == 'i') s.info.add(x);
-                else if (key == 'b') s.before.add(x);
-                else if (key == 'a') s.applied.add(x);
-                else if (key == 'e') s.events.add(x);
                 else if (key == 't') s.timeline.add(x);
-                else if (key == 'v') {
+                else if (key == 'x') {
+                    int comma = x.indexOf(',');
+                    s.sensors.put(x.substring(comma + 1), Float.parseFloat(x.substring(0, comma)));
+                } else if (key == 'w') {
                     String[] p = x.split(",");
                     int i = 0;
                     s.start = Long.parseLong(p[i++]);
                     s.end = Long.parseLong(p[i++]);
                     s.lastSample = Long.parseLong(p[i++]);
-                    s.profile = Integer.parseInt(p[i++]);
-                    s.optimized = Boolean.parseBoolean(p[i++]);
-                    s.mixed = Boolean.parseBoolean(p[i++]);
                     s.charging = Boolean.parseBoolean(p[i++]);
                     s.interrupted = Boolean.parseBoolean(p[i++]);
                     s.ramStart = Long.parseLong(p[i++]);
@@ -159,7 +176,15 @@ final class Session {
                     s.frames = Long.parseLong(p[i++]);
                     s.frameMs = Long.parseLong(p[i++]);
                     s.slow = Long.parseLong(p[i++]);
-                    s.freezes = Long.parseLong(p[i]);
+                    s.freezes = Long.parseLong(p[i++]);
+                    s.appsFirst = Integer.parseInt(p[i++]);
+                     s.appsLast = Integer.parseInt(p[i++]);
+                    // Os registros antigos nao tinham telemetria de folga termica.
+                    if (p.length >= i + 3) {
+                        s.headroomStart = Float.parseFloat(p[i++]);
+                        s.headroomEnd = Float.parseFloat(p[i++]);
+                        s.headroomMax = Float.parseFloat(p[i]);
+                    }
                 }
             }
         } catch (RuntimeException e) {
@@ -173,101 +198,114 @@ final class Session {
         return status >= 0 && status < names.length ? names[status] : "desconhecido";
     }
 
+    static String headroom(float value) {
+        return Float.isNaN(value) || Float.isInfinite(value) ? "não disponível"
+                : String.format(Locale.ROOT, "%.2f", value);
+    }
+
+    private static float parseFloat(String value) {
+        try { return Float.parseFloat(value); } catch (NumberFormatException e) { return Float.NaN; }
+    }
+
     static String degrees(float value) {
         return Float.isNaN(value) ? "não lida" : String.format(Locale.ROOT, "%.1f C", value);
     }
 
-    private static List<String> matching(List<String> lines, String... keys) {
+    private static List<String> texts(List<String> ops, String kind, String state) {
         List<String> out = new ArrayList<>();
-        for (String line : lines) {
-            for (String key : keys) {
-                if (line.contains(key)) {
-                    out.add(line);
-                    break;
-                }
+        for (String line : ops) {
+            String[] p = line.split("\t", 3);
+            if (p.length == 3 && p[0].equals(kind) && (state == null || p[1].equals(state))) {
+                out.add((state == null ? p[1] + " | " : "") + p[2]);
             }
         }
         return out;
     }
 
-    private boolean heatActed() {
-        return thermalWorst >= 3 || !matching(events, "protecao termica: aquecimento severo", "SUSPENSO").isEmpty();
-    }
-
-    /** So conta o que foi conferido no sistema. RAM livre nunca entra na conclusao. */
-    String conclusion() {
+    /** So conta o que foi conferido no sistema. RAM livre e FPS nunca entram na conclusao. */
+    String conclusion(List<String> ops) {
         if (seconds() < MIN_SECONDS) return "DADOS INSUFICIENTES";
-        if (heatActed()) return "PROTEÇÃO TÉRMICA ATIVADA";
-        boolean confirmed = !matching(applied, ": conferido").isEmpty()
-                || !matching(events, " ENCERRADO: ", " COMPACTADO: ").isEmpty();
-        boolean problems = !matching(applied, "NÃO confere", "ilegível").isEmpty() || !problems().isEmpty();
-        if (!confirmed) return "NENHUMA OTIMIZAÇÃO APLICADA";
-        return problems ? "OTIMIZAÇÕES PARCIALMENTE APLICADAS" : "OTIMIZAÇÕES APLICADAS E VERIFICADAS";
-    }
-
-    private List<String> problems() {
-        List<String> list = matching(events, " FAILED: ", " CONFLICT: ", " SKIPPED: ");
-        list.removeIf(line -> line.contains("mais restrita"));
-        return list;
+        List<String> confirmed = texts(ops, Ops.APPLY, Ops.CONFIRMED);
+        if (confirmed.isEmpty()) return "NENHUMA INTERVENÇÃO APLICADA";
+        boolean gameMode = false;
+        for (String line : confirmed) {
+            if (line.contains("modo de jogo com.roblox.client")) gameMode = true;
+        }
+        boolean problems = !texts(ops, Ops.APPLY, Ops.FAILED).isEmpty()
+                || !texts(ops, Ops.APPLY, Ops.PENDING).isEmpty()
+                || !texts(ops, Ops.APPLY, Ops.UNSUPPORTED).isEmpty()
+                || !texts(ops, Ops.CHECK, Ops.FAILED).isEmpty();
+        if (problems) return "INTERVENÇÕES PARCIALMENTE APLICADAS";
+        return gameMode
+                ? "LIMITE DE 60 FPS PELO GAME MODE APLICADO E VERIFICADO; BENEFÍCIO NO JOGO NÃO COMPROVADO"
+                : "RESTRIÇÃO DE SEGUNDO PLANO APLICADA E VERIFICADA; BENEFÍCIO NO JOGO NÃO COMPROVADO";
     }
 
     private static void block(StringBuilder s, String title, List<String> lines) {
-        s.append('\n').append(title).append(": ").append(lines.isEmpty() ? "nenhum" : "");
+        s.append('\n').append(title).append(": ").append(lines.isEmpty() ? "nenhuma" : "");
         for (String line : lines) s.append("\n  ").append(line);
     }
 
-    String report() {
+    String report(List<String> ops) {
         SimpleDateFormat clock = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.ROOT);
-        StringBuilder s = new StringBuilder("INFORMAÇÕES DA SESSÃO\nJogo: ").append(game)
+        StringBuilder s = new StringBuilder("INFORMAÇÕES DA SESSÃO\nJogo identificado: ").append(game)
                 .append("\nInício: ").append(clock.format(new Date(start)))
                 .append("\nDuração: ").append(seconds() / 60).append(" min ").append(seconds() % 60).append(" s");
         for (String x : info) s.append('\n').append(x);
 
-        s.append("\n\nOTIMIZAÇÕES");
-        block(s, "Já ativos ao abrir o jogo", before);
-        block(s, "Aplicados durante a sessão", matching(events, " APPLIED: ", " ENCERRADO: ", " COMPACTADO: "));
-        block(s, "Conferidos no sistema", applied);
-        block(s, "Falhas e não aplicados", problems());
-        block(s, "Proteção térmica", matching(events, "protecao termica", "SUSPENSO"));
-        block(s, "Restaurados", matching(events, " RESTORED: "));
-        block(s, "Outros registros", matching(events, "MANTIDO", "Memoria:", "sem ajustes", "automatico:"));
+        s.append("\n\nOPERAÇÕES");
+        List<String> requested = texts(ops, Ops.APPLY, null);
+        List<String> confirmed = texts(ops, Ops.APPLY, Ops.CONFIRMED);
+        List<String> failed = texts(ops, Ops.APPLY, Ops.FAILED);
+        block(s, "Solicitadas (" + requested.size() + ")", requested);
+        s.append("\nExecutadas: ").append(confirmed.size() + failed.size());
+        s.append("\nConfirmadas: ").append(confirmed.size());
+        s.append("\nFalharam: ").append(failed.size());
+        s.append("\nPendentes: ").append(texts(ops, Ops.APPLY, Ops.PENDING).size());
+        s.append("\nNão suportadas: ").append(texts(ops, Ops.APPLY, Ops.UNSUPPORTED).size());
+        block(s, "Nada precisou ser feito", texts(ops, Ops.NOTHING, null));
+        block(s, "Conferência durante o jogo", texts(ops, Ops.CHECK, null));
+        block(s, "Restauração", texts(ops, Ops.RESTORE, null));
 
-        s.append("\n\nMONITORAMENTO\nRAM livre: início ").append(ramStart).append(", fim ").append(ramEnd)
+        s.append("\n\nMONITORAMENTO\nRAM disponível: início ").append(ramStart).append(", fim ").append(ramEnd)
                 .append(", mínima ").append(ramMin).append(", máxima ").append(ramMax).append(" MB")
+                .append("\nProcessos de apps em execução: ")
+                .append(appsFirst < 0 ? "não lidos" : "primeira leitura " + appsFirst + ", última " + appsLast)
                 .append("\nBateria: início ").append(degrees(tempStart)).append(", fim ").append(degrees(tempEnd))
                 .append(", máxima ").append(degrees(tempMax))
-                .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
+                 .append("\nEstado térmico: início ").append(thermal(thermalStart)).append(", pior ")
                 .append(thermal(thermalWorst))
-                .append("\nCarregando: ").append(charging ? "sim" : "não");
+                .append("\nFolga térmica prevista (10 s): início ").append(headroom(headroomStart))
+                .append(", máxima ").append(headroom(headroomMax)).append(", final ").append(headroom(headroomEnd))
+                .append("\nSensores térmicos (máximos): ").append(sensors.isEmpty() ? "não informados" : "");
+        for (Map.Entry<String, Float> e : sensors.entrySet()) {
+            s.append("\n  ").append(e.getKey()).append(": ").append(degrees(e.getValue()));
+        }
+        s.append("\nCarregando: ").append(charging ? "sim" : "não");
         if (measured()) {
-            s.append(String.format(Locale.ROOT, "%nFPS médio aproximado (contador do Android): %.1f (%d quadros)",
-                    fps(), frames))
-                    .append(String.format(Locale.ROOT, "%nQuadros lentos (25 ms ou mais): %.1f%%", slowPercent()))
-                    .append("\nTravadas (100 ms ou mais): ").append(freezes);
+            s.append(String.format(Locale.ROOT, "%nFPS médio: %.1f (%d quadros)", fps(), frames))
+                    .append("\nOrigem do FPS: MEDIDO pelo contador do Android (SurfaceFlinger), aproximado")
+                    .append(String.format(Locale.ROOT, "%nSlow frames (25 ms ou mais): %d (%.1f%%)", slow,
+                            slowPercent()))
+                    .append("\nTravamentos (100 ms ou mais): ").append(freezes);
         } else {
-            s.append("\nFPS e travamentos: NÃO MEDIDOS (").append(frameNote).append(')');
+            s.append("\nFPS, slow frames e travamentos: NÃO MEDIDOS (").append(frameNote).append(')');
         }
         s.append("\nFalhas de monitoramento: ").append(gaps == 0 && !interrupted ? "nenhuma"
                 : gaps + " lacuna(s), " + gapSeconds + " s" + (interrupted ? "; registro interrompido" : ""));
-        s.append("\nLinha do tempo (tempo | bateria | RAM livre | térmico):");
+        s.append("\nLinha do tempo (tempo | bateria | RAM disponível | térmico):");
         for (String row : timeline) {
             String[] p = row.split(",");
-            if (p.length != 4) continue;
+            if (p.length < 4) continue;
             long t = Long.parseLong(p[0]);
             s.append(String.format(Locale.ROOT, "%n  %d:%02d | %s | %s MB | %s", t / 60, t % 60,
-                    degrees(Float.parseFloat(p[1])), p[2], thermal(Integer.parseInt(p[3]))));
+                    degrees(Float.parseFloat(p[1])), p[2], thermal(Integer.parseInt(p[3])))
+                    + (p.length > 4 ? " | folga10s " + headroom(parseFloat(p[4])) : ""));
         }
 
-        String conclusion = conclusion();
-        s.append("\n\nCONCLUSÃO: ").append(conclusion).append('\n')
-                .append("Ajustes conferidos: ").append(matching(applied, ": conferido").size())
-                .append(". Apps com processos encerrados: ").append(matching(events, " ENCERRADO: ").size())
-                .append(". Apps compactados: ").append(matching(events, " COMPACTADO: ").size())
-                .append(". Falhas ou não aplicados: ").append(problems().size())
-                .append(". Restaurados: ").append(matching(events, " RESTORED: ").size()).append('.');
-        if (conclusion.startsWith("NENHUMA")) {
-            s.append("\nMotivo provável: nenhum app escolhido, nenhum perfil ativo ou Shizuku sem autorização.");
-        }
-        return s.append("\nIsto diz o que foi feito e conferido; não prova ganho de FPS.\n").toString();
+        s.append("\n\nCONCLUSÃO: ").append(conclusion(ops));
+        if (thermalWorst >= 3) s.append("\nEstado térmico severo observado; o Android pode reduzir o desempenho para controlar a temperatura.");
+        return s.append("\nNo Roblox, o app tenta aplicar um limite de 60 FPS pelo Game Mode do Android, sem reduzir a resolucao.\nA intervencao so e confirmada quando o sistema informa o modo custom e o limite de 60 FPS.\nO limite pode reduzir trabalho grafico quando o jogo tentaria ultrapassar 60 FPS, mas nao garante menos travamentos ou temperatura.\nOs apps escolhidos podem receber restricao de segundo plano; isso nao encerra processos ja ativos nem libera RAM diretamente.\n")
+                .toString();
     }
 }

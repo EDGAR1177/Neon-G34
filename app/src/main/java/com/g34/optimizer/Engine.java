@@ -12,6 +12,10 @@ import java.util.Map;
 public class Engine {
     public static final String BACKGROUND = "segundo_plano";
     public static final String GAME_MODE = "modo_de_jogo";
+    /** Limita a tela a 60 Hz durante o jogo e restaura os dois valores anteriores. */
+    public static final String DISPLAY_REFRESH = "taxa_tela";
+    /** Modo de desempenho fixo do Power HAL, temporario durante sessao fresca. */
+    public static final String FIXED_PERFORMANCE = "desempenho_fixo";
     /** Faixa de espera do app. O proprio Android a muda quando o app e usado. */
     public static final String BUCKET = "faixa_de_espera";
 
@@ -140,7 +144,14 @@ public class Engine {
         Entry previous = map.get(key);
         String current;
         try {
-            String reason = device.unsupported(c.type, c.pkg, c.value);
+            // So permite mudar 60 <-> 45 FPS quando o registro aplicado prova que
+            // este Game Mode foi criado e continua sob controle do NEON.
+            boolean updatingOwnedGameMode = previous != null
+                    && GAME_MODE.equals(c.type)
+                    && "APLICADO".equals(previous.state)
+                    && previous.applied.matches("custom\\|(45|60)")
+                    && c.value.matches("custom\\|(45|60)");
+            String reason = updatingOwnedGameMode ? null : device.unsupported(c.type, c.pkg, c.value);
             if (reason != null) {
                 if (previous != null) {
                     Result undone = restore(key, false);

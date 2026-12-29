@@ -20,17 +20,82 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         StringBuilder out = new StringBuilder();
         append(out, "getprop", "ro.product.model");
         append(out, "getprop", "ro.build.version.release");
-        append(out, "cmd", "game"); // sem argumentos: mostra a ajuda
         if (Rules.validPackage(game)) {
+            append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
+            // Descobre o que o fabricante realmente oferece para este jogo.
+            // Apenas consulta; nenhum Game Mode e ativado ou alterado.
             append(out, "cmd", "game", "list-modes", game);
             append(out, "cmd", "game", "list-configs", game);
             append(out, "device_config", "get", "game_overlay", game);
-            append(out, "cmd", "appops", "get", game, "RUN_ANY_IN_BACKGROUND");
         }
+        // Auditoria somente de leitura: nao desativa protecoes nem altera limites.
+        append(out, "device_config", "get", "activity_manager", "max_phantom_processes");
+        append(out, "settings", "get", "global", "settings_enable_monitor_phantom_procs");
+        append(out, "logcat", "-g");
         append(out, "dumpsys", "thermalservice");
         return out.toString();
     }
 
+    @Override
+    public String getDisplayRefresh() {
+        String peak = run("settings", "get", "system", "peak_refresh_rate");
+        String min = run("settings", "get", "system", "min_refresh_rate");
+        if (!peak.startsWith("0\n") || !min.startsWith("0\n")) return "-1\nnao foi possivel ler a taxa de atualizacao";
+        return "0\n" + normalizeSetting(peak.substring(2)) + "|" + normalizeSetting(min.substring(2));
+    }
+
+    @Override
+    public String setDisplayRefresh(String value) {
+        String[] parts = value.split("\\|", -1);
+        if (parts.length != 2 || !validRefresh(parts[0]) || !validRefresh(parts[1]))
+            throw new IllegalArgumentException("taxa de atualizacao invalida");
+        String peak = putOrDeleteSetting("peak_refresh_rate", parts[0]);
+        if (!peak.startsWith("0\n")) return peak;
+        return putOrDeleteSetting("min_refresh_rate", parts[1]);
+    }
+
+    private static String normalizeSetting(String value) {
+        String v = value.trim();
+        return v.isEmpty() || v.equals("null") ? "unset" : v;
+    }
+
+    private static boolean validRefresh(String value) {
+        return value.equals("unset") || value.matches("0(?:\\.0+)?|(?:[3-9][0-9]|1[0-9]{2}|2[0-4][0-9])(?:\\.[0-9]+)?");
+    }
+
+    private String putOrDeleteSetting(String key, String value) {
+        return value.equals("unset") ? run("settings", "delete", "system", key)
+                : run("settings", "put", "system", key, value);
+    }
+
+    /** Le o estado reportado pelo Power HAL; se o campo nao existir, nao presume suporte. */
+    @Override
+    public String getFixedPerformance() {
+        String dump = run(60_000, "dumpsys", "power");
+        if (!dump.startsWith("0\n")) return dump;
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
+                "(?i)(?:mFixedPerformanceModeEnabled|fixedPerformanceModeEnabled)\\s*[=:]\\s*(true|false)\\b").matcher(dump);
+        return m.find() ? "0\n" + m.group(1).toLowerCase(java.util.Locale.ROOT)
+                : "2\nestado do modo fixo nao exposto pelo Power HAL";
+    }
+
+    @Override
+    public String setFixedPerformance(String value) {
+        if (!value.matches("true|false")) throw new IllegalArgumentException("valor");
+        return run("cmd", "power", "set-fixed-performance-mode-enabled", value);
+    }
+
+    /** Manutencao manual: nao roda durante sessao de jogo. */
+    @Override
+    public String runStorageMaintenance(String gamePackage) {
+        check(gamePackage);
+        StringBuilder out = new StringBuilder();
+        String dexopt = run(6000, 120_000, "cmd", "package", "bg-dexopt-job");
+        out.append("OTIMIZACAO DEX NATIVA\n").append(dexopt).append("\n");
+        String compile = run(6000, 180_000, "cmd", "package", "compile", "-m", "speed", gamePackage);
+        out.append("COMPILACAO DO JOGO ").append(gamePackage).append("\n").append(compile);
+        return out.toString();
+    }
     @Override
     public String getBackground(String pkg) {
         check(pkg);
@@ -55,6 +120,19 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
         check(pkg);
         if (!mode.matches("standard|performance|battery|custom")) throw new IllegalArgumentException("modo");
         return run("cmd", "game", "mode", mode, pkg);
+    }
+
+    @Override
+    public String setGameModeFps(String pkg, String fps) {
+        check(pkg);
+        if (!fps.matches("45|60")) throw new IllegalArgumentException("FPS");
+        return run("cmd", "game", "set", "--fps", fps, pkg);
+    }
+
+    @Override
+    public String resetGameModeConfig(String pkg) {
+        check(pkg);
+        return run("cmd", "game", "reset", pkg);
     }
 
     @Override
@@ -182,9 +260,25 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     @Override
-    public String forceStop(String pkg) {
-        check(pkg);
-        return run("am", "force-stop", pkg);
+    public String thermals() {
+        return run(60_000, "dumpsys", "thermalservice");
+    }
+
+    @Override
+    public String memoryPressure() {
+        return run("cat", "/proc/pressure/memory");
+    }
+
+    /** Quantos processos pertencem a apps (usuario u0_a...). */
+    @Override
+    public String countAppProcesses() {
+        String all = run(500_000, "ps", "-A", "-o", "USER,NAME");
+        if (!all.startsWith("0\n")) return all;
+        int count = 0;
+        for (String line : all.split("\n")) {
+            if (line.matches("\\s*u\\d+_a\\d+\\s+.*")) count++;
+        }
+        return "0\n" + count;
     }
 
     /** {nome, RSS em KB} dos processos do pacote, ou null se o "ps" falhar. */
@@ -212,10 +306,14 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
     }
 
     private String run(String... command) {
-        return run(LIMIT, command);
+        return run(LIMIT, 10_000, command);
     }
 
     private String run(int limit, String... command) {
+        return run(limit, 10_000, command);
+    }
+
+    private String run(int limit, long timeoutMs, String... command) {
         try {
             Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -233,7 +331,7 @@ public class DiagnosticsUserService extends IDiagnostics.Stub {
                 }
             });
             reader.start();
-            if (!process.waitFor(10, TimeUnit.SECONDS)) {
+            if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
                 process.destroyForcibly();
                 return "-1\ntempo esgotado";
             }

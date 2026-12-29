@@ -1,185 +1,140 @@
 package com.g34.optimizer;
 
-import android.app.WallpaperInfo;
-import android.app.WallpaperManager;
-import android.app.admin.DevicePolicyManager;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ApplicationInfo;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
 import android.content.pm.ResolveInfo;
-import android.os.PowerManager;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
 
-import androidx.core.app.NotificationManagerCompat;
-
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
+import java.util.HashSet;
 
-/** Ativar e restaurar, usado pela tela e pelo servico. Chamar somente em AppState.WORKER. */
+/** O motor. Devolve cada operacao com o seu estado. Chamar somente em AppState.WORKER. */
 final class Optimizer {
-    static class Run {
-        final List<Engine.Result> results;
-        final String note;
-
-        Run(List<Engine.Result> results, String note) {
-            this.results = results;
-            this.note = note;
-        }
-    }
-
     private Optimizer() { }
 
-    static boolean severe(Context context) {
-        return context.getSystemService(PowerManager.class).getCurrentThermalStatus()
-                >= PowerManager.THERMAL_STATUS_SEVERE;
+    /** Executado com o jogo aberto. */
+    static List<String> apply(Context context, String game) {
+        return apply(context, game, "60");
     }
 
-    /** gameInFront = disparado pelo jogo aberto; so entao o Nao perturbe e pedido. */
-    static Run activate(Context context, int profile, boolean gameInFront) {
+    static List<String> apply(Context context, String game, String gameFps) {
         AppState state = new AppState(context);
-        if (!AppState.supportedModel()) return new Run(new ArrayList<>(), "Modelo nao suportado: nada alterado.");
-        if (!ShizukuDevice.authorized()) return new Run(new ArrayList<>(), "Shizuku indisponivel: nada alterado.");
+        List<String> ops = new ArrayList<>();
+        if (!AppState.supportedModel()) {
+            ops.add(Ops.line(Ops.APPLY, Ops.UNSUPPORTED, "modelo diferente do Moto G34: nada alterado"));
+            return ops;
+        }
+        if (!ShizukuDevice.authorized()) {
+            ops.add(Ops.line(Ops.APPLY, Ops.PENDING, "aguardando o Shizuku autorizado: nada foi enviado"));
+            return ops;
+        }
         ShizukuDevice device = new ShizukuDevice(context);
         Engine engine = new Engine(device, state);
-        // A espera termica so vale enquanto o aparelho ainda estiver acima de "leve".
-        int thermal = context.getSystemService(PowerManager.class).getCurrentThermalStatus();
-        boolean hot = severe(context) || (state.prefs.getBoolean("thermal_hold", false)
-                && thermal > PowerManager.THERMAL_STATUS_LIGHT);
-        Set<String> apps = state.backgroundApps();
-        apps.removeIf(pkg -> essential(context, pkg) || pkg.equals(state.game()));
-        List<Engine.Result> results = engine.apply(Rules.changes(profile, state.game(), apps,
-                state.prefs.getBoolean("use_game_mode", false), gameInFront && state.prefs.getBoolean("use_dnd", false), hot));
+        // Selecao automatica: apps usados nos ultimos 7 dias, sem exigir cadastro manual.
+        // O Android precisa liberar Acesso ao uso; sem isso, nao aplicamos restricoes as cegas.
+        Set<String> apps = automaticBackgroundApps(context, state, game);
+        List<Engine.Change> changes = Rules.changes(game, apps, state.prefs.getBoolean("use_dnd", false), gameFps);
+        // FIXED_PERFORMANCE so entra com margem termica: nunca e ativado se o aparelho ja estiver quente.
+        MonitorService.Reading thermal = MonitorService.read(context);
+        if (thermal.hot()) changes.removeIf(change -> change.type.equals(Engine.FIXED_PERFORMANCE));
+        List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
-        state.prefs.edit().remove("heat_removed").apply();
-
-        String note = "";
-        if (apps.isEmpty()) state.history("sem ajustes em apps: nenhum app escolhido para limitar");
-        if (Rules.freesMemory(profile) && !apps.isEmpty()) {
-            boolean closeFully = profile == Rules.EXTREME && state.prefs.getBoolean("close_fully", false);
-            note = freeMemory(context, device, state, apps, closeFully, hot);
+        for (Engine.Result r : results) ops.add(Ops.from(r));
+        if (apps.isEmpty()) {
+            ops.add(Ops.line(Ops.NOTHING, Ops.CONFIRMED, "nenhum app elegivel encontrado; verifique Acesso ao uso"));
         }
-        if (hot && profile == Rules.EXTREME) {
-            state.history("protecao termica: modo performance SUSPENSO na ativacao");
-            note += "\nAquecimento severo: modo performance nao solicitado.";
-        }
-
-        int done = 0, problems = 0;
-        for (Engine.Result r : results) {
-            if (r.outcome == Engine.Outcome.APPLIED || r.outcome == Engine.Outcome.ALREADY
-                    || r.outcome == Engine.Outcome.RESTORED) done++;
-            else problems++;
-        }
-        String summary = done + problems == 0 ? "Sem ajustes: escolha apps a limitar."
-                : problems == 0 ? "Ajustes confirmados: " + done
-                : "Parcial: " + done + " confirmados, " + problems + " nao aplicados";
-        int before = state.profile();
-        state.prefs.edit().putInt("active_profile", profile)
-                .putInt("previous_profile",
-                        before == profile ? state.prefs.getInt("previous_profile", Rules.NONE) : before)
-                .putString("profile_result", summary).commit();
-        return new Run(results, note);
+        // Nao encerra processos em cache nem compacta apps durante o jogo.
+        // Essas tarefas consomem CPU e podem provocar recargas; a RAM fica sob gestao do Android.
+        return ops;
     }
 
-    /**
-     * Encerra os processos em cache dos apps escolhidos (ou fecha totalmente, se autorizado) e compacta a
-     * memoria dos que o Android mantiver. Tudo contado antes e depois.
-     */
-    static String freeMemory(Context context, ShizukuDevice device, AppState state, Set<String> apps,
-            boolean closeFully, boolean hot) {
-        long before = MonitorService.read(context).freeMb;
-        Map<String, Integer> running = new LinkedHashMap<>();
-        List<String> forced = new ArrayList<>();
-        for (String pkg : apps) {
-            try {
-                int count = device.processes(pkg);
-                if (count == 0) continue;
-                boolean force = closeFully && !hasSystemRole(context, pkg);
-                if (force) device.forceStop(pkg);
-                else device.killCached(pkg);
-                if (force) forced.add(pkg);
-                running.put(pkg, count);
-            } catch (Exception e) {
-                state.history("encerrar " + pkg + " FAILED: " + e.getMessage());
-            }
+    /** Retira somente o modo Performance quando o aparelho entra em faixa térmica moderada ou pior. */
+    static List<String> restoreGameMode(Context context, String game) {
+        AppState state = new AppState(context);
+        Engine engine = new Engine(new ShizukuDevice(context), state);
+        Engine.Result result = engine.restore(Engine.GAME_MODE + "|" + game, false);
+        List<String> ops = new ArrayList<>();
+        if (result.outcome != Engine.Outcome.SKIPPED) {
+            ops.add(Ops.line(Ops.RESTORE, result.outcome == Engine.Outcome.RESTORED
+                    || result.outcome == Engine.Outcome.ALREADY ? Ops.CONFIRMED : Ops.FAILED,
+                    "modo de jogo " + game + ": " + result.detail));
         }
-        if (!running.isEmpty()) SystemClock.sleep(700);
-        int closed = 0, compacted = 0;
-        for (Map.Entry<String, Integer> app : running.entrySet()) {
-            String pkg = app.getKey();
-            try {
-                int left = device.processes(pkg);
-                if (app.getValue() > left) {
-                    closed += app.getValue() - left;
-                    state.history("encerrar " + pkg + " ENCERRADO: " + (app.getValue() - left) + " processo(s)"
-                            + (forced.contains(pkg) ? " (fechado totalmente)" : ""));
-                }
-                // Compactar gasta CPU: nao com aquecimento severo.
-                if (left > 0 && !hot) {
-                    long[] r = device.compact(pkg);
-                    if (r[1] - r[2] >= 5 * 1024) { // menos de 5 MB e oscilacao normal
-                        compacted++;
-                        state.history("compactar " + pkg + " COMPACTADO: " + r[1] / 1024 + " -> "
-                                + r[2] / 1024 + " MB em RAM");
-                    } else {
-                        state.history("compactar " + pkg + " MANTIDO: sem reducao medida");
-                    }
-                }
-            } catch (Exception e) {
-                state.history("liberar " + pkg + " FAILED: " + e.getMessage());
-            }
-        }
-        String note = "Memoria: " + closed + " processo(s) encerrado(s), " + compacted
-                + " app(s) compactado(s); RAM livre " + before + " -> " + MonitorService.read(context).freeMb + " MB";
-        state.history(note);
-        String when = AppState.time(System.currentTimeMillis());
-        state.prefs.edit().putString("last_kill", when + " " + note).apply();
-        if (closed > 0) state.prefs.edit().putString("ok_kill", when).apply();
-        if (compacted > 0) state.prefs.edit().putString("ok_compact", when).apply();
-        return note;
+        state.evidence(java.util.Collections.singletonList(result));
+        return ops;
     }
 
-    /**
-     * Acessibilidade, leitor de notificacoes, administrador, VPN ou papel de parede: "force-stop" desligaria
-     * algo que a restauracao nao refaz.
-     */
-    private static boolean hasSystemRole(Context context, String pkg) {
-        String accessibility = Settings.Secure.getString(context.getContentResolver(),
-                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        if (accessibility != null && accessibility.contains(pkg + "/")) return true;
-        if (NotificationManagerCompat.getEnabledListenerPackages(context).contains(pkg)) return true;
-        List<ComponentName> admins = context.getSystemService(DevicePolicyManager.class).getActiveAdmins();
-        if (admins != null) {
-            for (ComponentName admin : admins) if (admin.getPackageName().equals(pkg)) return true;
-        }
-        if (!context.getPackageManager().queryIntentServices(
-                new Intent("android.net.VpnService").setPackage(pkg), 0).isEmpty()) return true;
-        WallpaperInfo wallpaper = WallpaperManager.getInstance(context).getWallpaperInfo();
-        return wallpaper != null && wallpaper.getPackageName().equals(pkg);
-    }
-
-    static Run restoreAll(Context context, boolean force) {
+    static List<String> restore(Context context, boolean force) {
         AppState state = new AppState(context);
         Engine engine = new Engine(new ShizukuDevice(context), state);
         List<Engine.Result> results = engine.restoreAll(force);
         state.evidence(results);
-        state.prefs.edit().remove("heat_removed").apply();
-        if (engine.active().isEmpty()) {
-            state.prefs.edit().putInt("active_profile", Rules.NONE).putBoolean("auto_applied", false).commit();
-        } else {
-            state.prefs.edit().putString("profile_result", "Restauracao incompleta").commit();
+        List<String> ops = new ArrayList<>();
+        for (Engine.Result r : results) {
+            ops.add(r.outcome == Engine.Outcome.ALREADY
+                    ? Ops.line(Ops.RESTORE, Ops.CONFIRMED, r.type.replace('_', ' ') + " " + r.pkg + ": " + r.detail)
+                    : Ops.from(r));
         }
-        return new Run(results, "");
+        return ops;
     }
 
-    /** Teclado, telefone, SMS, tela inicial e relogio nunca sao limitados. */
+    /** Ha ajuste registrado que ainda da para restaurar sem o usuario decidir? */
+    static boolean pendingRestore(Context context) {
+        for (Engine.Entry e : new Engine(new ShizukuDevice(context), new AppState(context)).active()) {
+            if (!e.state.equals("CONFLITO")) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Descobre apps de usuario realmente usados recentemente. Nao inclui apps de sistema,
+     * jogos, app atual, teclado, launcher, telefone, SMS ou componentes essenciais.
+     * Sem Usage Access, retorna vazio: nunca restringe uma lista desconhecida.
+     */
+    static Set<String> automaticBackgroundApps(Context context, AppState state, String currentGame) {
+        Set<String> candidates = new HashSet<>();
+        UsageStatsManager usage = context.getSystemService(UsageStatsManager.class);
+        if (usage == null) return candidates;
+        long now = System.currentTimeMillis();
+        try {
+            List<UsageStats> stats = usage.queryUsageStats(
+                    UsageStatsManager.INTERVAL_DAILY, now - 7L * 24 * 60 * 60 * 1000, now);
+            if (stats == null) return candidates;
+            for (UsageStats item : stats) {
+                String pkg = item.getPackageName();
+                if (item.getLastTimeUsed() > 0
+                        && eligibleBackgroundApp(context, state, pkg, currentGame)) {
+                    candidates.add(pkg);
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Acesso ao uso ausente ou bloqueado: comportamento seguro = nao alterar apps.
+        }
+        return candidates;
+    }
+
+    /** Um alvo so pode ser limitado se ainda existir, estiver habilitado e nao for essencial/jogo. */
+    static boolean eligibleBackgroundApp(Context context, AppState state, String pkg, String currentGame) {
+        if (pkg == null || pkg.isEmpty() || pkg.equals(currentGame)
+                || essential(context, pkg) || Games.isGame(context, state, pkg)) return false;
+        try {
+            ApplicationInfo info = context.getPackageManager().getApplicationInfo(pkg, 0);
+            return info.enabled;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    /** Teclado, telefone, SMS, tela inicial, relogio e o Shizuku nunca sao limitados. */
     static boolean essential(Context context, String pkg) {
+        if (pkg.equals(ShizukuDevice.SHIZUKU_PACKAGE) || pkg.equals(context.getPackageName())) return true;
         if (pkg.equals(Telephony.Sms.getDefaultSmsPackage(context))) return true;
         TelecomManager telecom = context.getSystemService(TelecomManager.class);
         if (telecom != null && pkg.equals(telecom.getDefaultDialerPackage())) return true;
