@@ -59,7 +59,8 @@ final class Optimizer {
         List<Engine.Result> results = engine.apply(changes);
         state.evidence(results);
         for (Engine.Result result : results) {
-            if (Engine.GAME_MODE.equals(result.type) && result.outcome == Engine.Outcome.SKIPPED) {
+            if (Engine.GAME_MODE.equals(result.type) && result.outcome == Engine.Outcome.SKIPPED
+                    && !result.detail.startsWith("valor original ilegivel")) {
                 UNSUPPORTED_GAME_MODE.add(game);
             }
             ops.add(Ops.from(result));
